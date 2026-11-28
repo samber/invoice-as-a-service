@@ -17,6 +17,7 @@ use App\Rules\HttpsUrl;
 use App\Rules\NumberFormatExample;
 use App\Rules\OtherField;
 use App\Rules\Base64Image;
+use App\Rules\PublicHttpUrl;
 
 class InvoiceController extends Controller
 {
@@ -91,8 +92,9 @@ class InvoiceController extends Controller
             'company.address_line_4' => 'nullable|string|min:1|max:255',
             'company.phone' => 'nullable|string|min:3|max:255',
             'company.email' => 'nullable|email|min:3|max:255',
-            'company.logo' => 'nullable|string|max:2048',    // @Deprecated
-            'company.logo_url' => 'nullable|string|max:2048',
+            // bail: the size check must stop the request before the rule resolves the host.
+            'company.logo' => ['bail', 'nullable', 'string', 'max:2048', new PublicHttpUrl],    // @Deprecated
+            'company.logo_url' => ['bail', 'nullable', 'string', 'max:2048', new PublicHttpUrl],
             // bail: the size check must stop the request before the rule decodes the image.
             'company.logo_b64' => ['bail', 'nullable', 'string', 'max:2800000', new Base64Image(['png', 'jpg', 'jpeg', 'gif', 'bmp'])],
             'company.siret' => 'nullable|string|min:3|max:255',    // @Deprecated
