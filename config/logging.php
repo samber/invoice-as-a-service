@@ -1,5 +1,14 @@
 <?php
 
+use App\Logging\RedactSensitiveDataTap;
+use Monolog\Handler\StreamHandler;
+use Monolog\Handler\SyslogUdpHandler;
+use Monolog\Processor\PsrLogMessageProcessor;
+
+// Every channel below must list this tap: it masks secrets (URL queries, tokens, passwords...) in the
+// records it writes. tests/Feature/LogRedactionTest fails when a channel misses it.
+$redactSecrets = [RedactSensitiveDataTap::class];
+
 return [
 
     /*
@@ -48,12 +57,14 @@ return [
     'channels' => [
         'stack' => [
             'driver' => 'stack',
+            'tap' => $redactSecrets,
             'channels' => ['single'],
             'ignore_exceptions' => false,
         ],
 
         'single' => [
             'driver' => 'single',
+            'tap' => $redactSecrets,
             'path' => storage_path('logs/laravel.log'),
             'level' => getenv('LOG_LEVEL') ? getenv('LOG_LEVEL') : 'debug',
             'replace_placeholders' => true,
@@ -61,14 +72,25 @@ return [
 
         'daily' => [
             'driver' => 'daily',
+            'tap' => $redactSecrets,
             'path' => storage_path('logs/laravel.log'),
             'level' => getenv('LOG_LEVEL') ? getenv('LOG_LEVEL') : 'debug',
             'replace_placeholders' => true,
             'days' => 7,
         ],
 
+        'monthly' => [
+            'driver' => 'monthly',
+            'tap' => $redactSecrets,
+            'path' => storage_path('logs/laravel.log'),
+            'level' => getenv('LOG_LEVEL') ? getenv('LOG_LEVEL') : 'debug',
+            'max_files' => 3,
+            'replace_placeholders' => true,
+        ],
+
         'slack' => [
             'driver' => 'slack',
+            'tap' => $redactSecrets,
             'url' => env('LOG_SLACK_WEBHOOK_URL'),
             'username' => 'Laravel Log',
             'emoji' => ':boom:',
@@ -76,19 +98,49 @@ return [
             'replace_placeholders' => true,
         ],
 
+        // Laravel's own papertrail and stderr channels are repeated here: a channel defined by the
+        // framework only would miss the redaction tap.
+        'papertrail' => [
+            'driver' => 'monolog',
+            'tap' => $redactSecrets,
+            'level' => getenv('LOG_LEVEL') ? getenv('LOG_LEVEL') : 'debug',
+            'handler' => env('LOG_PAPERTRAIL_HANDLER', SyslogUdpHandler::class),
+            'handler_with' => [
+                'host' => env('PAPERTRAIL_URL'),
+                'port' => env('PAPERTRAIL_PORT'),
+                'connectionString' => 'tls://' . env('PAPERTRAIL_URL') . ':' . env('PAPERTRAIL_PORT'),
+            ],
+            'processors' => [PsrLogMessageProcessor::class],
+        ],
+
+        'stderr' => [
+            'driver' => 'monolog',
+            'tap' => $redactSecrets,
+            'level' => getenv('LOG_LEVEL') ? getenv('LOG_LEVEL') : 'debug',
+            'handler' => StreamHandler::class,
+            'handler_with' => [
+                'stream' => 'php://stderr',
+            ],
+            'formatter' => env('LOG_STDERR_FORMATTER'),
+            'processors' => [PsrLogMessageProcessor::class],
+        ],
+
         'syslog' => [
             'driver' => 'syslog',
+            'tap' => $redactSecrets,
             'level' => getenv('LOG_LEVEL') ? getenv('LOG_LEVEL') : 'debug',
             'replace_placeholders' => true,
         ],
 
         'null' => [
             'driver' => 'monolog',
+            'tap' => $redactSecrets,
             'handler' => Monolog\Handler\NullHandler::class,
         ],
 
         'errorlog' => [
             'driver' => 'errorlog',
+            'tap' => $redactSecrets,
             'level' => getenv('LOG_LEVEL') ? getenv('LOG_LEVEL') : 'debug',
             'replace_placeholders' => true,
         ],

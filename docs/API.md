@@ -326,3 +326,12 @@ PDF_SIGN_CERT_FILE_PATH=sign.crt PDF_SIGN_KEY_FILE_PATH=sign.key
 ```
 
 Check a signed PDF with `pdfsig invoice.pdf` (poppler) or Adobe Reader.
+
+### Logs
+
+Secrets are masked in every log channel; personal data (names, addresses, emails, invoice content) is logged as is.
+
+- URLs keep scheme, host, port and path. Userinfo is dropped, and a query string or fragment becomes `?[redacted]` (presigned S3 URLs). A Zapier hook URL keeps only `https://hooks.zapier.com/hooks/catch/[redacted]`.
+- The value of `Authorization`, `X-Api-Key`, `X-Auth-Token` and of `password`, `token`, `secret`, `signature`, `api_key`, `access_key` style fields is replaced by `[redacted]`, as are `Bearer` and `Basic` credentials and private key blocks.
+- The secrets set in the environment (FTP, SMTP and signing passwords, `API_TOKEN`, `APP_KEY`, `DELIVERY_WEBHOOK_HEADERS` values...) are masked wherever they appear, when at least 6 characters long.
+- A failure of the masking itself replaces the whole log line with a fixed notice.
