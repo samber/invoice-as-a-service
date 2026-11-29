@@ -42,7 +42,6 @@ class PaymentLinkValidationTest extends TestCase
     {
         return [
             'https' => ['https://example.com/pay'],
-            'http' => ['http://example.com/pay'],
             'uppercase scheme' => ['HTTPS://example.com/pay'],
             'port' => ['https://example.com:8443/pay'],
             'path query fragment' => ['https://example.com/pay/42?x=1&y=%0d%0a#top'],
@@ -51,7 +50,7 @@ class PaymentLinkValidationTest extends TestCase
     }
 
     #[DataProvider('validLinks')]
-    public function testAcceptsPlainHttpAndHttpsLinks(string $link): void
+    public function testAcceptsPlainHttpsLinks(string $link): void
     {
         $this->postJson('/api/invoice/generate', $this->payload(['payment_link' => $link]))
             ->assertStatus(201);
@@ -60,6 +59,12 @@ class PaymentLinkValidationTest extends TestCase
     public static function refusedLinks(): array
     {
         return [
+            'http' => ['http://example.com/pay'],
+            'http uppercase' => ['HTTP://example.com/pay'],
+            'http with port 443' => ['http://example.com:443/pay'],
+            'httpss' => ['httpss://example.com/pay'],
+            'missing colon' => ['https//example.com/pay'],
+            'hxxps' => ['hxxps://example.com/pay'],
             'javascript' => ['javascript://example.com/%0Aalert(1)'],
             'javascript mixed case' => ['JaVaScRiPt://example.com/%0Aalert(1)'],
             'javascript no slashes' => ['javascript:alert(1)'],

@@ -2,24 +2,23 @@
 
 namespace Tests\Unit;
 
-use App\Rules\HttpUrl;
+use App\Rules\HttpsUrl;
 use Tests\TestCase;
 
-class HttpUrlRuleTest extends TestCase
+class HttpsUrlRuleTest extends TestCase
 {
     private function passes($value): bool
     {
-        return (new HttpUrl())->passes('payment_link', $value);
+        return (new HttpsUrl())->passes('payment_link', $value);
     }
 
-    public function testAcceptsPlainHttpAndHttpsUrls(): void
+    public function testAcceptsPlainHttpsUrls(): void
     {
         $valid = [
             'https://example.com',
-            'http://example.com',
             'https://example.com/',
             'HTTPS://EXAMPLE.COM/pay',
-            'HtTp://example.com/pay',
+            'HtTpS://example.com/pay',
             'https://example.com:8443/pay',
             'https://example.com:65535/',
             'https://example.com/a/b?x=1&y=2#frag',
@@ -43,9 +42,18 @@ class HttpUrlRuleTest extends TestCase
         }
     }
 
-    public function testRejectsOtherSchemes(): void
+    public function testRejectsHttpAndOtherSchemes(): void
     {
         $invalid = [
+            'http://example.com',
+            'http://example.com/pay',
+            'HTTP://example.com',
+            'HtTp://example.com/pay',
+            'http://example.com:443',
+            'http://example.com:443/pay',
+            'httpss://example.com',
+            'https//example.com',
+            'hxxps://example.com',
             'javascript://example.com/%0Aalert(1)',
             'javascript:alert(1)',
             'JaVaScRiPt:alert(1)',
@@ -117,7 +125,7 @@ class HttpUrlRuleTest extends TestCase
             'https://paypal.com:443@evil.example/',
             'https://good.example\@evil.example',
             'https://good.example%40evil.example/',
-            'http://user@example.com:80/',
+            'https://user@example.com:80/',
         ];
 
         foreach ($invalid as $url) {
@@ -199,9 +207,9 @@ class HttpUrlRuleTest extends TestCase
 
     public function testMessageDescribesTheRule(): void
     {
-        $message = (new HttpUrl())->message();
+        $message = (new HttpsUrl())->message();
 
-        $this->assertStringContainsString('http', $message);
+        $this->assertStringContainsString('https', $message);
         $this->assertStringContainsString(':attribute', $message);
     }
 }
