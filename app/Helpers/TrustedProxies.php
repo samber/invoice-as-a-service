@@ -3,37 +3,54 @@
 namespace App\Helpers;
 
 /**
- * Parses the TRUSTED_PROXIES setting: a comma-separated list of proxy IPs or CIDR ranges
- * (for instance "10.0.0.0/8,192.168.1.1"), or "*".
+ * Parses the TRUSTED_PROXIES setting, which says which peers may tell the app the client IP
+ * through X-Forwarded-For (and -Host, -Port, -Proto). The client IP is also the key of the
+ * `throttle` middleware.
  *
- * Requests coming from a trusted proxy have their client IP read from X-Forwarded-For, which is
- * also what the `throttle` middleware keys its buckets on. Behind a load balancer, trusting no
- * proxy puts every client in the load balancer's bucket.
- *
- * "*" trusts every hop of X-Forwarded-For, so a client can pick its own IP and dodge the
- * rate limit unless the load balancer strips the header the client sent. Prefer listing the
- * load balancer's addresses.
- *
- * A malformed entry is dropped: it trusts nothing, and the valid entries still apply. An unset
- * or empty value trusts no proxy.
+ * - unset or empty (default): trust the direct peer only. The app is almost always deployed
+ *   behind one reverse proxy, which appends the address it received the request from. The
+ *   client IP is that rightmost entry, so entries a client wrote on the left are ignored.
+ *   When the app is reachable directly, with no proxy in front, a client can forge the header
+ *   and pick its own IP: use a list or "none" there.
+ * - "none" (any case): trust nothing, the client IP is the TCP peer.
+ * - a comma-separated list of IPs and CIDR ranges, for instance "10.0.0.0/8,192.168.1.1":
+ *   trust only peers in the list. A malformed entry is dropped. When every entry is malformed,
+ *   nothing is trusted: it never falls back to the default.
+ * - "*": trust every hop of X-Forwarded-For, so the leftmost entry, which the client writes,
+ *   wins. Only for a first proxy that replaces the header the client sent.
  */
 class TrustedProxies
 {
-    // Literal that trusts every proxy.
+    // Literal that trusts every proxy and every hop.
     public const ALL = '*';
+
+    // Literal that trusts nothing.
+    public const NONE = 'none';
+
+    // Laravel replaces this entry with the address of the direct peer of each request.
+    public const PEER = 'REMOTE_ADDR';
 
     // Longest CIDR prefix of each address family.
     private const MAX_PREFIX_IPV4 = 32;
     private const MAX_PREFIX_IPV6 = 128;
 
     /**
-     * @param mixed $raw the raw environment value; anything but a string counts as unset
-     * @return array<int, string>|string the valid entries, or ALL
+     * @param mixed $raw the raw environment value; null and '' mean unset, any other
+     *                   non-string value is malformed
+     * @return array<int, string>|string the entries to trust, or ALL
      */
     public static function parse(mixed $raw): array|string
     {
+        if ($raw === null) {
+            return [self::PEER];
+        }
+
         if (!is_string($raw)) {
             return [];
+        }
+
+        if (trim($raw) === '') {
+            return [self::PEER];
         }
 
         $proxies = [];
@@ -42,6 +59,10 @@ class TrustedProxies
 
             if ($item === self::ALL) {
                 return self::ALL;
+            }
+
+            if (strcasecmp($item, self::NONE) === 0) {
+                return [];
             }
 
             if ($item !== '' && self::isValid($item)) {

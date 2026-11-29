@@ -66,18 +66,55 @@ class TrustedProxiesTest extends TestCase
             ->getContent();
     }
 
-    public function testUnsetTrustsNoProxy(): void
+    public function testUnsetTrustsTheDirectPeer(): void
     {
         $this->bootWith(null);
+
+        $this->assertSame('203.0.113.9', $this->probe('10.1.2.3', '203.0.113.9'));
+    }
+
+    public function testEmptyTrustsTheDirectPeer(): void
+    {
+        $this->bootWith('');
+
+        $this->assertSame('203.0.113.9', $this->probe('10.1.2.3', '203.0.113.9'));
+    }
+
+    public function testDefaultIgnoresEntriesWrittenByTheClient(): void
+    {
+        $this->bootWith(null);
+
+        // The client sent "1.2.3.4"; the proxy appended the address it received the request from.
+        $this->assertSame('203.0.113.9', $this->probe('10.1.2.3', '1.2.3.4, 203.0.113.9'));
+        $this->assertSame('203.0.113.9', $this->probe('10.1.2.3', '1.2.3.4, 5.6.7.8, 203.0.113.9'));
+    }
+
+    public function testDefaultUsesThePeerWithoutForwardedHeader(): void
+    {
+        $this->bootWith(null);
+
+        $this->assertSame('10.1.2.3', $this->probe('10.1.2.3'));
+    }
+
+    #[DataProvider('noneProvider')]
+    public function testNoneTrustsNoProxy(string $value): void
+    {
+        $this->bootWith($value);
 
         $this->assertSame('10.1.2.3', $this->probe('10.1.2.3', '203.0.113.9'));
     }
 
-    public function testEmptyTrustsNoProxy(): void
+    public static function noneProvider(): array
     {
-        $this->bootWith('');
+        return [['none'], ['NONE'], [' None ']];
+    }
 
-        $this->assertSame('10.1.2.3', $this->probe('10.1.2.3', '203.0.113.9'));
+    public function testDoubleWildcardOfLaravelBehavesLikeSingleWildcard(): void
+    {
+        $this->bootWith('*');
+        TrustProxies::at('**');
+
+        $this->assertSame('1.2.3.4', $this->probe('198.51.100.7', '1.2.3.4, 203.0.113.9'));
     }
 
     public function testWithoutForwardedHeaderTheRemoteAddressIsUsed(): void
@@ -187,9 +224,21 @@ class TrustedProxiesTest extends TestCase
         $this->assertSame(0, $this->attempts('10.0.0.1'));
     }
 
-    public function testClientsBehindAnUntrustedProxyShareOneRateLimitBucket(): void
+    public function testClientsBehindTheDefaultProxyHaveSeparateRateLimitBuckets(): void
     {
         $this->bootWith(null);
+
+        $this->probe('10.0.0.1', '203.0.113.9');
+        $this->probe('10.0.0.1', '198.51.100.7');
+
+        $this->assertSame(1, $this->attempts('203.0.113.9'));
+        $this->assertSame(1, $this->attempts('198.51.100.7'));
+        $this->assertSame(0, $this->attempts('10.0.0.1'));
+    }
+
+    public function testClientsBehindAnUntrustedProxyShareOneRateLimitBucket(): void
+    {
+        $this->bootWith('none');
 
         $this->probe('10.0.0.1', '203.0.113.9');
         $this->probe('10.0.0.1', '198.51.100.7');

@@ -66,20 +66,28 @@ Optional features read their settings from environment variables. Copy `.env.dis
 
 ### Behind a load balancer or reverse proxy
 
-The API caps each client at 600 requests per minute, counted per client IP. Behind a load balancer (Clever Cloud, nginx, a Kubernetes ingress...) every request comes from the balancer's address, so all clients share one counter and one busy client can get `429` responses for everyone.
+The API caps each client at 600 requests per minute, counted per client IP. Behind a load balancer (Clever Cloud, nginx, a Kubernetes ingress...) the app would see the balancer's address for every request, so all clients would share one counter and one busy client could get `429` responses for everyone.
 
-Set `TRUSTED_PROXIES` to the addresses of your load balancers, so the app reads the client IP from `X-Forwarded-For`:
+By default the app trusts the direct peer that connects to it, usually your reverse proxy, to tell it the client IP through `X-Forwarded-For`, `-Host`, `-Port` and `-Proto`. The client IP is the rightmost `X-Forwarded-For` entry, the one your proxy appended. Entries a client wrote on the left are ignored. No setting is needed in the common case.
+
+Set `TRUSTED_PROXIES` to change that:
 
 ```sh
-# Comma-separated IPs and CIDR ranges
+# Default when unset or empty: trust the direct peer only
+TRUSTED_PROXIES=
+
+# Trust nothing: the client IP is always the TCP peer (no proxy in front of the app)
+TRUSTED_PROXIES=none
+
+# Trust only these proxies: comma-separated IPs and CIDR ranges
 TRUSTED_PROXIES=10.0.0.0/8,192.168.1.1
 ```
 
-- Unset or empty (the default): no proxy is trusted and the IP is the one of the TCP peer.
-- `X-Forwarded-For`, `-Host`, `-Port` and `-Proto` are only read when the request comes from a listed address.
-- A malformed entry is ignored, so it trusts nothing. The valid entries still apply.
-- `*` trusts every proxy, and every hop of `X-Forwarded-For`. A client can then pick its own IP and avoid the limit, unless your load balancer replaces the header a client sends. Prefer listing addresses.
-- Operators on Clever Cloud must set it to the addresses of their load balancers, from the Clever Cloud documentation. They are not hardcoded here.
+- With a list, the headers are only read when the request comes from a listed address. A malformed entry is ignored, so it trusts nothing. When every entry is malformed, nothing is trusted: it never falls back to the default.
+- `none` is case-insensitive.
+- `*` trusts every hop of `X-Forwarded-For`, so the leftmost entry, which the client writes, wins. Use it only when the first proxy replaces the header a client sends.
+- When the app is reachable directly, without a proxy in front, a client can forge `X-Forwarded-For` under the default, pick its own IP and avoid the IP rate limit. Set a list or `none` there.
+- Operators on Clever Cloud can keep the default, or restrict it to the addresses of their load balancers from the Clever Cloud documentation. They are not hardcoded here.
 
 ## Where the PDF goes
 

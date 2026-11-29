@@ -21,7 +21,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->api(prepend: ['throttle:600,1']);
     })
     // The limiter is keyed on $request->ip(). Behind a load balancer that is the balancer's
-    // address, unless it is listed in TRUSTED_PROXIES (see TrustedProxies, also for "*").
+    // address, unless the proxy is trusted. TRUSTED_PROXIES defaults to trusting the direct
+    // peer, see TrustedProxies for the other values.
     // This runs while the app boots, not in withMiddleware(): that callback fires before the
     // .env file is loaded, so it would only see variables of the real process environment.
     // Always an array or "*", never null, so a previous value cannot linger in the static state.

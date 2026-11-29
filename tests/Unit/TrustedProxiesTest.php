@@ -20,11 +20,17 @@ class TrustedProxiesTest extends TestCase
     public static function parseProvider(): array
     {
         return [
-            'unset' => [null, []],
-            'empty string' => ['', []],
-            'blank string' => ['   ', []],
+            // Unset or blank: the default trusts the direct peer only.
+            'unset' => [null, ['REMOTE_ADDR']],
+            'empty string' => ['', ['REMOTE_ADDR']],
+            'blank string' => ['   ', ['REMOTE_ADDR']],
+            // A value that was written but holds nothing valid trusts nothing, never the default.
             'only separators' => [' , ,, ', []],
             'non-string env value' => [true, []],
+            'none' => ['none', []],
+            'none uppercase' => ['NONE', []],
+            'none with spaces' => [' None ', []],
+            'none next to a valid entry' => ['10.0.0.1,none', []],
             'single ip' => ['10.0.0.1', ['10.0.0.1']],
             'single cidr' => ['10.0.0.0/8', ['10.0.0.0/8']],
             'whitespace and empty items' => [' 10.0.0.1 , ,10.0.0.0/8', ['10.0.0.1', '10.0.0.0/8']],
