@@ -32,6 +32,15 @@ class InvoiceController extends Controller
         }
 
         $data = Delivery::withDefaults($requestData);
+
+        // A webhook URL that the request body itself carries must be https. A null counts as absent
+        // (Delivery::withDefaults drops it), so the URL then comes from DELIVERY_WEBHOOK_URL, which the
+        // operator chose and may be plain http (e.g. an internal host).
+        $bodySuppliesWebhookUrl = data_get($requestData, 'webhook.url') !== null;
+        $webhookUrlRules = $bodySuppliesWebhookUrl
+            ? ['bail', 'nullable', 'string', 'url:https', 'active_url']
+            : 'nullable|string|active_url';
+
         $validator = Validator::make($data, [
             // required
             'id' => 'required|string|max:255',
@@ -102,12 +111,14 @@ class InvoiceController extends Controller
             'ftp.path' => 'nullable|string|required_with:ftp.host',
 
             // upload pdf into webhook - optional
-            'webhook.url' => 'nullable|string|active_url',
+            'webhook.url' => $webhookUrlRules,
             'webhook.headers' => 'nullable',
 
             // upload pdf into zapier hook - optional
             'zapier.zap_url' => 'nullable|string|url|starts_with:https://hooks.zapier.com/hooks/catch/',
             'zapier.filename' => 'nullable|string',
+        ], [
+            'webhook.url.url' => 'The webhook.url field must be a valid https URL.',
         ]);
 
         if ($validator->fails())

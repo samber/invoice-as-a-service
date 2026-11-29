@@ -6,6 +6,7 @@ use Log;
 use GuzzleHttp;
 
 use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\Response;
 use League\Flysystem\Filesystem;
 use League\Flysystem\FilesystemException;
 use League\Flysystem\Ftp\FtpAdapter;
@@ -126,25 +127,45 @@ class Storage
                 'timeout' => 30,
             ]);
         } catch (GuzzleHttp\Exception\RequestException $err) {
-            $reason = NULL;
-            $message = NULL;
             if ($err->hasResponse()) {
-                $message = \GuzzleHttp\Psr7\Message::toString($err->getResponse());
-                Log::error($message);
-                $message = explode("\r\n", $message);
-                $reason = $err->getResponse()->getReasonPhrase();
+                Log::error(\GuzzleHttp\Psr7\Message::toString($err->getResponse()));
             }
-            return [
-                'uploaded' => false,
-                'reason' => $reason,
-                'message' => $message,
-            ];
+
+            return self::webhookFailure($err);
+        } catch (GuzzleHttp\Exception\TransferException $err) {
+            // Connection, DNS and TLS failures: there is no HTTP response to report.
+            return self::webhookFailure($err);
         }
 
         return [
             'uploaded' => true,
             'path' => $url,
             'method' => 'POST',
+        ];
+    }
+
+    /**
+     * Failure result of a webhook call. It carries the status code and its standard reason phrase and
+     * nothing else: the remote body, headers, custom reason phrase, URL and exception text stay out
+     * of the API response.
+     */
+    private static function webhookFailure(\Throwable $err): array
+    {
+        if ($err instanceof GuzzleHttp\Exception\RequestException && $err->hasResponse()) {
+            $code = $err->getResponse()->getStatusCode();
+            $reason = Response::$statusTexts[$code] ?? 'Unknown Status';
+
+            return [
+                'uploaded' => false,
+                'reason' => $reason,
+                'message' => "HTTP {$code} {$reason}",
+            ];
+        }
+
+        return [
+            'uploaded' => false,
+            'reason' => 'Connection failed',
+            'message' => 'The webhook could not be reached.',
         ];
     }
 

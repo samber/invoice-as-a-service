@@ -221,8 +221,12 @@ curl "https://invoice-as-a-service.cleverapps.io/api/invoice/generate" \
 
 | Property    | Type   | Required | Description                                         | Example                                     |
 | ----------- | ------ | :------: | --------------------------------------------------- | ------------------------------------------- |
-| **url**     | string |   yes    | The URL of the destination webhook                  | "https://webhook.example.com/invoice/store" |
+| **url**     | string |   yes    | The https URL of the destination webhook            | "https://webhook.example.com/invoice/store" |
 | **headers** | object |    no    | These headers will be inserted into webhook request | { "x-token": "very-secret-token" }          |
+
+A `url` sent in the request body must use the `https` scheme (the scheme is not case sensitive) and its host must resolve. Any other value, such as `http://`, `ftp://`, `file://`, `javascript:` or a URL without scheme, returns HTTP 422 with the error under `webhook.url`. A `url` set by the operator with `DELIVERY_WEBHOOK_URL` is not restricted to `https`: `http://internal-host/hook` is accepted. A request that sends `"url": null` or `"url": ""` sends no URL, so the operator's URL applies.
+
+The response is JSON, like other destinations. On success it is `{"webhook": {"uploaded": true, "path": "<url>", "method": "POST"}}`. When the remote server answers with an HTTP error status, the call returns HTTP 201 with `{"webhook": {"uploaded": false, "reason": "Bad Gateway", "message": "HTTP 502 Bad Gateway"}}`: the status code and its standard reason phrase, nothing else. The body and headers of the remote answer are never returned. When the remote server cannot be reached, `reason` is `Connection failed` and `message` is `The webhook could not be reached.`.
 
 ### Zapier upload
 
