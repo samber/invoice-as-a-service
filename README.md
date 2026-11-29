@@ -64,31 +64,6 @@ Then run the same request against `http://localhost:8000/api/invoice/generate`.
 
 Optional features read their settings from environment variables. Copy `.env.dist` to `.env` and set the `MAIL_*` variables to enable email. See [PDF signature](docs/API.md#pdf-signature) for signing.
 
-### Behind a load balancer or reverse proxy
-
-The API caps each client at 600 requests per minute, counted per client IP. Behind a load balancer (Clever Cloud, nginx, a Kubernetes ingress...) the app would see the balancer's address for every request, so all clients would share one counter and one busy client could get `429` responses for everyone.
-
-By default the app trusts the direct peer that connects to it, usually your reverse proxy, to tell it the client IP through `X-Forwarded-For`, `-Host`, `-Port` and `-Proto`. The client IP is the rightmost `X-Forwarded-For` entry, the one your proxy appended. Entries a client wrote on the left are ignored. No setting is needed in the common case.
-
-Set `TRUSTED_PROXIES` to change that:
-
-```sh
-# Default when unset or empty: trust the direct peer only
-TRUSTED_PROXIES=
-
-# Trust nothing: the client IP is always the TCP peer (no proxy in front of the app)
-TRUSTED_PROXIES=none
-
-# Trust only these proxies: comma-separated IPs and CIDR ranges
-TRUSTED_PROXIES=10.0.0.0/8,192.168.1.1
-```
-
-- With a list, the headers are only read when the request comes from a listed address. A malformed entry is ignored, so it trusts nothing. When every entry is malformed, nothing is trusted: it never falls back to the default.
-- `none` is case-insensitive.
-- `*` trusts every hop of `X-Forwarded-For`, so the leftmost entry, which the client writes, wins. Use it only when the first proxy replaces the header a client sends.
-- When the app is reachable directly, without a proxy in front, a client can forge `X-Forwarded-For` under the default, pick its own IP and avoid the IP rate limit. Set a list or `none` there.
-- Operators on Clever Cloud can keep the default, or restrict it to the addresses of their load balancers from the Clever Cloud documentation. They are not hardcoded here.
-
 ## Where the PDF goes
 
 The PDF is **always returned in the HTTP response**. Add an object to the payload to also send it to:
