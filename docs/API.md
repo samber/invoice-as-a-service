@@ -205,6 +205,14 @@ curl "https://invoice-as-a-service.cleverapps.io/api/invoice/generate" \
 | ----------------- | ------ | :------: | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **presigned_url** | string |    no    | Presigned AWS S3 upload url | "https://<span></span>my-bucket.s3.eu-central-1.amazonaws.com/201807250018--foobar@example.com.pdf?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=xxxx&X-Amz-Date=xxxx&X-Amz-Expires=xxxx&X-Amz-Signature=xxxx&X-Amz-SignedHeaders=host" |
 
+The `presigned_url` host must resolve, and every address it resolves to must be public. A host that is, or resolves to, a loopback, private, link-local (including the cloud metadata address `169.254.169.254`), carrier-grade NAT, multicast, reserved or documentation address returns HTTP 422 with the error under `s3.presigned_url`. The same applies to IPv6 forms that embed such an IPv4 address (`::ffff:127.0.0.1`), to `localhost` and its subdomains, and to numeric host spellings such as `2130706433` or `0x7f.1`. There is no instance-wide S3 destination (see [Instance-wide delivery settings](#instance-wide-delivery-settings)), so this rule applies to every S3 upload.
+
+At upload time the host is resolved and checked again, and the connection goes only to the addresses that passed the check. The host name is still used for TLS and the `Host` header. When that check fails, the call returns HTTP 201 with `{"s3": {"uploaded": false, "reason": "Host not allowed", "message": "The S3 URL is not allowed."}}`.
+
+Redirects are not followed. A 3xx answer is a failed upload: `{"s3": {"uploaded": false, "reason": "Temporary Redirect", "message": "HTTP 307 Temporary Redirect"}}`. The `Location` header is not returned. S3 can answer 307 for a short time after a bucket is created; retry later or presign the URL against the bucket's regional endpoint.
+
+When S3 cannot be reached (connection refused, DNS or TLS failure, timeout), `reason` is `Connection failed` and `message` is `The S3 URL could not be reached.`. When S3 answers with a 4xx or 5xx status, `reason` is the reason phrase of the answer and `message` holds the lines of the answer.
+
 ### FTP upload
 
 | Property     | Type    | Required | Description                                                            | Example            |
