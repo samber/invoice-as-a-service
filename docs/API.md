@@ -254,14 +254,20 @@ DELIVERY_PER_REQUEST_ENABLED=false
 How settings combine:
 
 - A destination runs when its key field is set, either in the environment or in the request: `ftp.host`, `webhook.url`, `zapier.zap_url`, `email.to`, `s3.presigned_url`.
-- A field in the request body wins over the environment value of the same field. Other environment fields still apply: a request that sends only `ftp.password` reuses the instance host, username and path.
+- A request that sets a destination field of a destination gets none of that destination's environment values, so it must send every field it needs:
+  - FTP: `host`, `port` or `path`. A request with only `ftp.host` returns HTTP 422 because `username`, `password` and `path` are missing.
+  - Webhook: `url`. The environment `headers` are not sent.
+  - Zapier: `zap_url`.
+  - Email: `to`, `cc` or `bcc`. The environment recipients get nothing, and a request without `to` sends no email.
+- Other request fields win over the environment value of the same field, and the other environment fields still apply: a request that sends only `ftp.password` reuses the instance host, port, username and path, and a request that sends only `webhook.headers` reuses the instance URL.
 - A list or object field (`email.cc`, `webhook.headers`) is replaced as a whole, never appended.
-- A `null` field in the request counts as absent. `false` and `0` are real values.
+- A `null` field in the request counts as absent. `false` and `0` are real values: `"port": 0` is a destination field.
 - Blank environment variables count as unset.
 - Merged settings go through the same validation as a request body, so an invalid environment value returns HTTP 422.
 - There is no S3 variable: a presigned URL is signed for a single object, so it only makes sense per request.
-- With an environment destination configured, every invoice is delivered to it. A request cannot opt out.
-- Webhook and Zapier receive the request body as the caller sent it, without the instance settings, so instance credentials are never forwarded.
+- With an environment destination configured, every invoice is delivered to it, except when the request sets its own destination for that channel.
+- Environment FTP login, webhook headers and email recipients are only used with the environment destination of the same channel.
+- The `request` field that Webhook and Zapier receive is the request body as the caller sent it, without the instance settings.
 
 ## Notes
 

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Mail\InvoiceMail;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Validation\Validator;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\LocalServers;
 use Tests\TestCase;
@@ -18,6 +19,8 @@ class DeliveryConfigTest extends TestCase
 
     private static string $ftpDir;
     private static int $ftpPort;
+    private static string $captureFile;
+    private static string $baseUrl;
 
     public static function setUpBeforeClass(): void
     {
@@ -26,6 +29,18 @@ class DeliveryConfigTest extends TestCase
         self::$ftpDir = sys_get_temp_dir() . '/ias-delivery-test-' . getmypid();
         mkdir(self::$ftpDir, 0777, true);
         self::$ftpPort = self::startFtpServer(self::$ftpDir);
+
+        // Outside $ftpDir, which the FTP assertions expect to hold uploads only.
+        self::$captureFile = sys_get_temp_dir() . '/ias-delivery-test-' . getmypid() . '-requests.jsonl';
+        self::$baseUrl = self::startHttpServer(self::$captureFile);
+    }
+
+    /** @return array[] requests received by the HTTP stand-in since setUp */
+    private function captured(): array
+    {
+        $lines = array_filter(explode("\n", file_get_contents(self::$captureFile)));
+
+        return array_map(fn ($line) => json_decode($line, true), array_values($lines));
     }
 
     public static function tearDownAfterClass(): void
@@ -37,6 +52,7 @@ class DeliveryConfigTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        file_put_contents(self::$captureFile, '');
         foreach (glob(self::$ftpDir . '/*') as $file) {
             unlink($file);
         }
@@ -67,6 +83,21 @@ class DeliveryConfigTest extends TestCase
             'password' => 'pass',
             'path' => self::$ftpDir,
         ]]);
+    }
+
+    protected function tearDown(): void
+    {
+        Validator::fakeDnsLookups(false);
+        parent::tearDown();
+    }
+
+    /**
+     * URL of the HTTP stand-in under a hostname: `active_url` rejects IP literals, and
+     * Validator::fakeDnsLookups() makes the hostname pass without a real DNS query.
+     */
+    private function localhostUrl(string $path): string
+    {
+        return str_replace('127.0.0.1', 'localhost', self::$baseUrl) . $path;
     }
 
     // --- per-request switch -------------------------------------------------
@@ -219,14 +250,14 @@ class DeliveryConfigTest extends TestCase
         return ['empty string' => [''], 'null' => [null], 'spaces' => ['   ']];
     }
 
-    public function testBodyFieldOverridesEnvAndOtherEnvFieldsSurvive(): void
+    public function testBodyRecipientReplacesEveryEnvRecipient(): void
     {
         Mail::fake();
-        config(['delivery.email' => ['to' => 'ops@instance.test', 'cc' => 'cc@instance.test']]);
+        config(['delivery.email' => ['to' => 'ops@instance.test', 'cc' => 'cc@instance.test', 'bcc' => 'bcc@instance.test']]);
 
         $this->postJson('/api/invoice/generate', $this->payload(['email' => ['to' => 'john@customer.test']]))
             ->assertStatus(201)
-            ->assertJsonPath('email.recipients', ['john@customer.test', 'cc@instance.test']);
+            ->assertJsonPath('email.recipients', ['john@customer.test']);
     }
 
     public function testBodyListReplacesEnvListInsteadOfAppending(): void
@@ -234,9 +265,101 @@ class DeliveryConfigTest extends TestCase
         Mail::fake();
         config(['delivery.email' => ['to' => 'ops@instance.test', 'cc' => 'cc@instance.test']]);
 
+        $this->postJson('/api/invoice/generate', $this->payload(['email' => ['to' => 'john@customer.test', 'cc' => ['mine@customer.test']]]))
+            ->assertStatus(201)
+            ->assertJsonPath('email.recipients', ['john@customer.test', 'mine@customer.test']);
+    }
+
+    public function testBodyCcAloneDoesNotMailEnvRecipient(): void
+    {
+        Mail::fake();
+        config(['delivery.email' => ['to' => 'ops@instance.test']]);
+
         $this->postJson('/api/invoice/generate', $this->payload(['email' => ['cc' => ['mine@customer.test']]]))
             ->assertStatus(201)
-            ->assertJsonPath('email.recipients', ['ops@instance.test', 'mine@customer.test']);
+            ->assertHeader('Content-Type', 'application/pdf');
+
+        Mail::assertNothingSent();
+    }
+
+    public function testBodyFtpHostAloneIsRejectedInsteadOfUsingEnvLogin(): void
+    {
+        $this->envFtp();
+
+        $this->postJson('/api/invoice/generate', $this->payload(['ftp' => ['host' => '127.0.0.1', 'port' => self::$ftpPort]]))
+            ->assertStatus(422)
+            ->assertJsonStructure(['ftp.username', 'ftp.password', 'ftp.path']);
+
+        $this->assertSame([], glob(self::$ftpDir . '/*'));
+    }
+
+    public function testBodyFtpPathAloneDoesNotUploadWithEnvLogin(): void
+    {
+        $this->envFtp();
+
+        $this->postJson('/api/invoice/generate', $this->payload(['ftp' => ['path' => self::$ftpDir . '/elsewhere']]))
+            ->assertStatus(201)
+            ->assertHeader('Content-Type', 'application/pdf');
+
+        $this->assertSame([], glob(self::$ftpDir . '/*'));
+    }
+
+    public function testCompleteBodyFtpRunsWithoutEnvValues(): void
+    {
+        $this->envFtp(['password' => 'env-only-password']);
+
+        $this->postJson('/api/invoice/generate', $this->payload(['ftp' => [
+            'host' => '127.0.0.1',
+            'port' => self::$ftpPort,
+            'username' => 'user',
+            'password' => 'pass',
+            'path' => self::$ftpDir,
+        ]]))
+            ->assertStatus(201)
+            ->assertJsonPath('ftp.uploaded', true);
+
+        $this->assertCount(1, glob(self::$ftpDir . '/invoice_INV-42_*.pdf'));
+    }
+
+    public function testBodyFtpPasswordAloneStillUsesEnvHost(): void
+    {
+        $this->envFtp(['password' => 'env-password']);
+
+        $this->postJson('/api/invoice/generate', $this->payload(['ftp' => ['password' => 'pass']]))
+            ->assertStatus(201)
+            ->assertJsonPath('ftp.uploaded', true);
+
+        $this->assertCount(1, glob(self::$ftpDir . '/invoice_INV-42_*.pdf'));
+    }
+
+    public function testBodyWebhookUrlDoesNotReceiveEnvHeaders(): void
+    {
+        Validator::fakeDnsLookups();
+        config(['delivery.webhook' => ['url' => $this->localhostUrl('/env-hook'), 'headers' => '{"x-env-token":"env-token"}']]);
+
+        $this->postJson('/api/invoice/generate', $this->payload(['webhook' => ['url' => $this->localhostUrl('/body-hook')]]))
+            ->assertStatus(201)
+            ->assertJsonPath('webhook.uploaded', true);
+
+        $requests = $this->captured();
+        $this->assertCount(1, $requests);
+        $this->assertSame('/body-hook', $requests[0]['path']);
+        $this->assertArrayNotHasKey('X-Env-Token', $requests[0]['headers']);
+        $this->assertArrayNotHasKey('x-env-token', $requests[0]['headers']);
+    }
+
+    public function testEnvWebhookReceivesEnvHeaders(): void
+    {
+        Validator::fakeDnsLookups();
+        config(['delivery.webhook' => ['url' => $this->localhostUrl('/env-hook'), 'headers' => '{"x-env-token":"env-token"}']]);
+
+        $this->postJson('/api/invoice/generate', $this->payload())
+            ->assertStatus(201)
+            ->assertJsonPath('webhook.uploaded', true);
+
+        $request = $this->captured()[0];
+        $this->assertSame('/env-hook', $request['path']);
+        $this->assertSame('env-token', array_change_key_case($request['headers'])['x-env-token']);
     }
 
     public function testNullBodyValueDoesNotEraseEnvValue(): void
