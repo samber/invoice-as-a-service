@@ -12,6 +12,17 @@ class PDF
     // Identifies this service as the tool that generated the document, in the PDF info dictionary.
     private const GENERATOR = 'invoice-as-a-service';
 
+    // Seconds Dompdf waits on a remote logo (company.logo_url) before giving up.
+    public const REMOTE_FETCH_TIMEOUT_SECONDS = 10;
+
+    // Rendering the maximum 500 items measured about 200 MB, above the default 128M memory_limit.
+    public const RENDER_MEMORY_BYTES = 256 * 1024 * 1024;
+    public const RENDER_MEMORY_LIMIT = '256M';
+
+    // Upper bound for a render. max_execution_time counts CPU time only (on Linux), not waits on
+    // sockets, so it does not bound the deliveries that run after the render.
+    public const RENDER_TIME_LIMIT_SECONDS = 180;
+
     public $id;
     public $currency;
     public $lang;
@@ -62,6 +73,8 @@ class PDF
 
         $template = strtolower($template);
 
+        self::raiseRenderLimits();
+
         $options = new Options();
         $options->set('isRemoteEnabled', true);
         $pdf = new Dompdf($options);
@@ -71,6 +84,9 @@ class PDF
                 'verify_peer'      => false,
                 'verify_peer_name' => false,
                 'allow_self_signed'=> true,
+            ],
+            'http' => [
+                'timeout' => self::REMOTE_FETCH_TIMEOUT_SECONDS,
             ],
         ]);
         $pdf->setHttpContext($context);
@@ -83,6 +99,45 @@ class PDF
         $output = $pdf->output();
 
         return $signer === null ? $output : $signer->sign($output);
+    }
+
+    /**
+     * Gives a render enough memory and time: raises memory_limit to RENDER_MEMORY_LIMIT when it is
+     * lower (an unlimited -1 stays), and sets the execution time limit.
+     */
+    public static function raiseRenderLimits(): void
+    {
+        $memory = self::raisedMemoryLimit(ini_get('memory_limit'));
+        if ($memory !== null) {
+            ini_set('memory_limit', $memory);
+        }
+
+        set_time_limit(self::RENDER_TIME_LIMIT_SECONDS);
+    }
+
+    /**
+     * @return string|null the memory_limit to set, or null when $current already allows a render
+     */
+    public static function raisedMemoryLimit(string $current): ?string
+    {
+        if ($current === '-1' || self::iniBytes($current) >= self::RENDER_MEMORY_BYTES) {
+            return null;
+        }
+
+        return self::RENDER_MEMORY_LIMIT;
+    }
+
+    // Converts a php.ini size such as "128M" to bytes.
+    private static function iniBytes(string $value): int
+    {
+        $value = trim($value);
+
+        return (int) $value * match (strtoupper(substr($value, -1))) {
+            'G' => 1024 ** 3,
+            'M' => 1024 ** 2,
+            'K' => 1024,
+            default => 1,
+        };
     }
 
     // Dompdf already sets Title (from the template <title>) and defaults Producer and the dates;

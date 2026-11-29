@@ -18,10 +18,10 @@ return Application::configure(basePath: dirname(__DIR__))
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        // The API is stateless: cap each client at 600 requests per minute.
+        // The API is stateless: cap each client at 120 requests per minute.
         // RequireApiToken runs after the throttle, so rejected requests count against the limit.
         // It lets every request through when API_TOKEN is unset.
-        $middleware->api(prepend: ['throttle:600,1'], append: [RequireApiToken::class]);
+        $middleware->api(prepend: ['throttle:120,1'], append: [RequireApiToken::class]);
     })
     // The limiter is keyed on $request->ip(). Behind a load balancer that is the balancer's
     // address, unless the proxy is trusted. TRUSTED_PROXIES defaults to trusting the direct

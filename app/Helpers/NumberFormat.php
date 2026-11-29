@@ -75,7 +75,7 @@ class NumberFormat
     {
         $separators = self::parse($example) ?? self::parse(self::DEFAULT_EXAMPLE);
 
-        $rounded = round((float) $number, $decimals);
+        $rounded = round(self::finite($number), $decimals);
         // number_format would print "-0.00" for a negative number that rounds to zero.
         if ($rounded == 0) {
             $rounded = 0.0;
@@ -85,13 +85,25 @@ class NumberFormat
     }
 
     /**
+     * INF and NaN have no digits to print: sprintf('%.10F', INF) is "inf", which breaks the
+     * fraction split of formatAuto. Request validation rejects them, this is the second line:
+     * they print as zero rather than throw.
+     */
+    private static function finite($number): float
+    {
+        $number = (float) $number;
+
+        return is_finite($number) ? $number : 0.0;
+    }
+
+    /**
      * Formats with at least $minDecimals decimals and as many more as the number needs
      * (up to 10), so that a price of 0.125 is not shown as 0.13 and a quantity of 1.5 is
      * not shown as 2.
      */
     public static function formatAuto($number, $minDecimals, $example)
     {
-        $number = (float) $number;
+        $number = self::finite($number);
 
         // sprintf avoids the exponent notation of PHP's float to string cast on tiny numbers.
         $fraction = explode('.', sprintf('%.' . self::MAX_DECIMALS . 'F', abs($number)))[1];

@@ -19,6 +19,11 @@ use App\Rules\Base64Image;
 
 class InvoiceController extends Controller
 {
+    // A price x quantity above this loses cents in a double (exact up to about 9e15).
+    private const MAX_LINE_AMOUNT = 1e15;
+
+    private const DEFAULT_DECIMALS = 2;
+
     public function generate(Request $request)
     {
         // Webhook and Zapier receive the request as the caller sent it: the instance-wide delivery
@@ -38,8 +43,8 @@ class InvoiceController extends Controller
         // operator chose and may be plain http (e.g. an internal host).
         $bodySuppliesWebhookUrl = data_get($requestData, 'webhook.url') !== null;
         $webhookUrlRules = $bodySuppliesWebhookUrl
-            ? ['bail', 'nullable', 'string', 'url:https', 'active_url']
-            : 'nullable|string|active_url';
+            ? ['bail', 'nullable', 'string', 'max:4096', 'url:https', 'active_url']
+            : 'nullable|string|max:4096|active_url';
 
         $validator = Validator::make($data, [
             // required
@@ -58,12 +63,12 @@ class InvoiceController extends Controller
             'notes' => 'nullable|string|max:65535',
 
             // items
-            'items' => 'required|array|min:1',
+            'items' => 'required|array|min:1|max:500',
             'items.*.title' => 'required|string|min:3|max:255',
             'items.*.description' => 'nullable|string|min:3|max:255',
-            'items.*.price' => 'required|numeric|min:0',
-            'items.*.quantity' => 'nullable|numeric|min:0',
-            'items.*.tax' => 'required|numeric',
+            'items.*.price' => 'required|numeric|min:0|max:1000000000',
+            'items.*.quantity' => 'nullable|numeric|min:0|max:1000000000',
+            'items.*.tax' => 'required|numeric|min:0|max:100',
 
             // customer
             'customer.summary' => 'required|string|min:2|max:255',
@@ -74,6 +79,7 @@ class InvoiceController extends Controller
             'customer.phone' => 'nullable|string|min:3|max:255',
             'customer.email' => 'nullable|email|min:3|max:255',
             'customer.siret' => 'nullable|string|min:3|max:255',    // @Deprecated
+            'customer.other' => 'nullable|array|max:50',
             'customer.other.*' => ['nullable', new OtherField],
 
             // company
@@ -84,10 +90,12 @@ class InvoiceController extends Controller
             'company.address_line_4' => 'nullable|string|min:1|max:255',
             'company.phone' => 'nullable|string|min:3|max:255',
             'company.email' => 'nullable|email|min:3|max:255',
-            'company.logo' => 'nullable|string|max:255',    // @Deprecated
-            'company.logo_url' => 'nullable|string|max:255',
-            'company.logo_b64' => ['nullable', new Base64Image(['png', 'jpg', 'jpeg', 'gif', 'bmp'])],
+            'company.logo' => 'nullable|string|max:2048',    // @Deprecated
+            'company.logo_url' => 'nullable|string|max:2048',
+            // bail: the size check must stop the request before the rule decodes the image.
+            'company.logo_b64' => ['bail', 'nullable', 'string', 'max:2800000', new Base64Image(['png', 'jpg', 'jpeg', 'gif', 'bmp'])],
             'company.siret' => 'nullable|string|min:3|max:255',    // @Deprecated
+            'company.other' => 'nullable|array|max:50',
             'company.other.*' => ['nullable', new OtherField],
 
             // send pdf by email through the server SMTP config (MAIL_* env vars) - optional
@@ -99,7 +107,7 @@ class InvoiceController extends Controller
             'email.template' => 'nullable|string|in:default',
 
             // upload pdf into aws-s3 - optional
-            's3.presigned_url' => 'nullable|string|active_url',
+            's3.presigned_url' => 'nullable|string|max:4096|active_url',
 
             // upload pdf into ftp - optional
             'ftp.host' => 'nullable|string',
@@ -112,11 +120,12 @@ class InvoiceController extends Controller
 
             // upload pdf into webhook - optional
             'webhook.url' => $webhookUrlRules,
-            'webhook.headers' => 'nullable',
+            'webhook.headers' => 'nullable|array|max:20',
+            'webhook.headers.*' => 'string|max:4096',
 
             // upload pdf into zapier hook - optional
-            'zapier.zap_url' => 'nullable|string|url|starts_with:https://hooks.zapier.com/hooks/catch/',
-            'zapier.filename' => 'nullable|string',
+            'zapier.zap_url' => 'nullable|string|max:4096|url|starts_with:https://hooks.zapier.com/hooks/catch/',
+            'zapier.filename' => 'nullable|string|max:255',
         ], [
             'webhook.url.url' => 'The webhook.url field must be a valid https URL.',
         ]);
@@ -124,13 +133,16 @@ class InvoiceController extends Controller
         if ($validator->fails())
             return response()->json($validator->errors(), 422);
 
+        if ($lineErrors = $this->lineAmountErrors($data['items']))
+            return response()->json($lineErrors, 422);
+
         $date = date("d M Y", $data['date']);
         $due_date = date("d M Y", $data['due_date']);
         $paid = !array_key_exists('paid', $data) || $data['paid'] != true ? false : $data['due_date'];
         $payment_link = !array_key_exists('payment_link', $data) || $data['payment_link'] == NULL ? NULL : $data['payment_link'];
         $purchase_order = !array_key_exists('purchase_order', $data) || $data['purchase_order'] == NULL ? NULL : $data['purchase_order'];
         $notes = !array_key_exists('notes', $data) || $data['notes'] == NULL ? NULL : $data['notes'];
-        $decimals = !array_key_exists('decimals', $data) || $data['decimals'] == NULL ? 2 : $data['decimals'];
+        $decimals = !array_key_exists('decimals', $data) || $data['decimals'] === NULL ? self::DEFAULT_DECIMALS : (int) $data['decimals'];
         
         $number_format = NumberFormat::resolve($data['number_format'] ?? NULL);
 
@@ -224,5 +236,22 @@ class InvoiceController extends Controller
         } else {
 			return response($response, 201);
 		}
+    }
+
+    /**
+     * Errors keyed by `items.<key>` for the lines whose price x quantity is not finite or above
+     * MAX_LINE_AMOUNT. The per-field maximums alone allow 1e18.
+     */
+    private function lineAmountErrors(array $items): array
+    {
+        $errors = [];
+        foreach ($items as $key => $item) {
+            $amount = $item['price'] * ($item['quantity'] ?? 1);
+            if (!is_finite($amount) || $amount > self::MAX_LINE_AMOUNT) {
+                $errors["items.$key"] = ['The price times the quantity of items.' . $key . ' must not be greater than ' . number_format(self::MAX_LINE_AMOUNT, 0, '.', '') . '.'];
+            }
+        }
+
+        return $errors;
     }
 }

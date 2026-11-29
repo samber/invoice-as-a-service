@@ -120,7 +120,7 @@ curl "https://invoice-as-a-service.cleverapps.io/api/invoice/generate" \
 | **paid**           | boolean |    no    | Adding a "paid" image (default: false)                                                                                                     | false                                                 |
 | **payment_link**   | string  |    no    | Payment link                                                                                                                               | "https://<span></span>apple.com/user/invoices/42/pay" |
 | **purchase_order** | string  |    no    | Customer purchase order reference, shown in the invoice header                                                                             | "PO-2018-0042"                                        |
-| **decimals**       | integer |    no    | Number decimals for prices (default: 2)                                                                                                    | 2                                                     |
+| **decimals**       | integer |    no    | Number decimals for prices, 0 to 10 (default: 2)                                                                                           | 2                                                     |
 | **number_format**  | string  |    no    | How numbers are printed, as an example of 1234.56 (default: `INVOICE_NUMBER_FORMAT`, else "1,234.56"). See [Number format](#number-format) | "1.234,56"                                            |
 | **notes**          | string  |    no    | Terms, conditions or anything you have to write in order to edit a valid invoice.                                                          | "Lorem ipsum dolor sit amet."                         |
 | **items**          | array   |   yes    | List of items                                                                                                                              | [ Item(...), Item(...) ]                              |
@@ -289,6 +289,33 @@ How settings combine:
 - With an environment destination configured, every invoice is delivered to it, except when the request sets its own destination for that channel.
 - Environment FTP login, webhook headers and email recipients are only used with the environment destination of the same channel.
 - The `request` field that Webhook and Zapier receive is the request body as the caller sent it, without the instance settings.
+
+## Limits
+
+Requests above a limit fail and nothing is generated or delivered.
+
+| Field                                                         | Limit                                                                                                                      |
+| ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Request body                                                  | up to 8 MB (PHP `post_max_size`); larger requests get HTTP 413                                                             |
+| Requests per client                                           | 120 per minute                                                                                                             |
+| `items`                                                       | 1 to 500 items                                                                                                             |
+| `items[].price`, `items[].quantity`                           | 0 to 1,000,000,000                                                                                                         |
+| `items[].tax`                                                 | 0 to 100                                                                                                                   |
+| `items[].price` x `items[].quantity` (quantity defaults to 1) | at most 1,000,000,000,000,000 (1e15) per item                                                                              |
+| `customer.other`, `company.other`                             | up to 50 entries; a string entry or an entry `content` of up to 2,000 characters; an entry `title` of up to 255 characters |
+| `company.logo_b64`                                            | up to 2,800,000 characters including the `data:image/...;base64,` prefix; image of at most 2000 x 2000 pixels              |
+| `company.logo`, `company.logo_url`                            | up to 2,048 characters                                                                                                     |
+| `s3.presigned_url`, `webhook.url`, `zapier.zap_url`           | up to 4,096 characters                                                                                                     |
+| `webhook.headers`                                             | up to 20 headers; each value is a string of up to 4,096 characters                                                         |
+| `zapier.filename`                                             | up to 255 characters                                                                                                       |
+
+- A request above any other limit returns HTTP 422 with the usual error object, one key per field: `{"items": ["..."]}`. The `items[].price x quantity` limit is reported on the key of the item, for example `items.2`.
+- More than 120 requests per minute from one client return HTTP 429. Requests rejected with 401 count against the limit.
+- `customer.other` and `company.other` must be arrays. Each entry is a string or an object `{title, content}` where both are strings. Other types return 422.
+- `webhook.headers` must be an object of strings. It can be left out.
+- `company.logo_b64` must be valid base64 (invalid characters are rejected) and a readable image. Larger or unreadable images return 422.
+- `decimals: 0` is kept: amounts are rounded to whole units.
+- The FTP connection and each FTP command time out after 60 seconds. A remote logo (`company.logo_url`) server that sends nothing for 10 seconds is abandoned.
 
 ## Notes
 

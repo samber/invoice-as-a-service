@@ -14,6 +14,8 @@ use League\Flysystem\Ftp\FtpConnectionOptions;
 
 class Storage
 {
+    // Applies to the connection and to each FTP command: a black-holed host holds the request this long.
+    public const FTP_TIMEOUT_SECONDS = 60;
 
     private $doc;
 
@@ -78,7 +80,7 @@ class Storage
             'root' => $FTPcredentials["path"],
             'passive' => isset($FTPcredentials["passive"]) ? $FTPcredentials["passive"] : true,
             'ssl' => isset($FTPcredentials["ssl"]) ? $FTPcredentials["ssl"] : false,
-            'timeout' => 300
+            'timeout' => self::FTP_TIMEOUT_SECONDS
         ]));
 
         $filesystem = new Filesystem($adapter, ['visibility' => 'public']);

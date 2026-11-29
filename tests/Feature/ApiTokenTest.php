@@ -20,7 +20,7 @@ class ApiTokenTest extends TestCase
 
     private const TOKEN = 'k3y-For-Tests_0123456789';
 
-    // Name of the throttle bucket of an anonymous client: the api group applies `throttle:600,1`.
+    // Name of the throttle bucket of an anonymous client: the api group applies `throttle:120,1`.
     private const ANONYMOUS_RATE_LIMIT_SEED = '|';
 
     // Default REMOTE_ADDR of Laravel test requests.
