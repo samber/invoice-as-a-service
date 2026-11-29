@@ -17,7 +17,7 @@ class TrustedProxiesTest extends TestCase
 {
     private const PROBE = '/api/ip-probe';
 
-    // Name of the throttle bucket of a client: the api group applies `throttle:600,1`.
+    // Name of the throttle bucket of a client: the api group applies `throttle:120,1`.
     private const ANONYMOUS_RATE_LIMIT_SEED = '|';
 
     protected function tearDown(): void
