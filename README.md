@@ -64,6 +64,23 @@ Then run the same request against `http://localhost:8000/api/invoice/generate`.
 
 Optional features read their settings from environment variables. Copy `.env.dist` to `.env` and set the `MAIL_*` variables to enable email. See [PDF signature](docs/API.md#pdf-signature) for signing.
 
+### Behind a load balancer or reverse proxy
+
+The API caps each client at 600 requests per minute, counted per client IP. Behind a load balancer (Clever Cloud, nginx, a Kubernetes ingress...) every request comes from the balancer's address, so all clients share one counter and one busy client can get `429` responses for everyone.
+
+Set `TRUSTED_PROXIES` to the addresses of your load balancers, so the app reads the client IP from `X-Forwarded-For`:
+
+```sh
+# Comma-separated IPs and CIDR ranges
+TRUSTED_PROXIES=10.0.0.0/8,192.168.1.1
+```
+
+- Unset or empty (the default): no proxy is trusted and the IP is the one of the TCP peer.
+- `X-Forwarded-For`, `-Host`, `-Port` and `-Proto` are only read when the request comes from a listed address.
+- A malformed entry is ignored, so it trusts nothing. The valid entries still apply.
+- `*` trusts every proxy, and every hop of `X-Forwarded-For`. A client can then pick its own IP and avoid the limit, unless your load balancer replaces the header a client sends. Prefer listing addresses.
+- Operators on Clever Cloud must set it to the addresses of their load balancers, from the Clever Cloud documentation. They are not hardcoded here.
+
 ## Where the PDF goes
 
 The PDF is **always returned in the HTTP response**. Add an object to the payload to also send it to:
