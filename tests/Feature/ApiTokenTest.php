@@ -329,10 +329,28 @@ class ApiTokenTest extends TestCase
     {
         $this->setToken(self::TOKEN);
 
-        $this->call('OPTIONS', self::ENDPOINT, [], [], [], [
+        // Browsers send the preflight without the Authorization header: it must not get a 401.
+        $preflight = $this->call('OPTIONS', self::ENDPOINT, [], [], [], [
             'HTTP_ORIGIN' => 'https://example.com',
             'HTTP_ACCESS_CONTROL_REQUEST_METHOD' => 'POST',
-            'HTTP_ACCESS_CONTROL_REQUEST_HEADERS' => 'authorization, content-type',
-        ])->assertHeader('Access-Control-Allow-Origin', '*');
+            'HTTP_ACCESS_CONTROL_REQUEST_HEADERS' => 'authorization,content-type',
+        ]);
+
+        $this->assertNotSame(401, $preflight->getStatusCode());
+        $this->assertTrue($preflight->isSuccessful(), 'preflight status ' . $preflight->getStatusCode());
+        $preflight->assertHeader('Access-Control-Allow-Origin', '*');
+        $this->assertStringContainsString('POST', strtoupper((string) $preflight->headers->get('Access-Control-Allow-Methods')));
+        $this->assertStringContainsString('authorization', strtolower((string) $preflight->headers->get('Access-Control-Allow-Headers')));
+    }
+
+    public function testUnauthorizedResponseCarriesCorsHeaders(): void
+    {
+        $this->setToken(self::TOKEN);
+
+        // Without Access-Control-Allow-Origin, a browser frontend could not read the 401.
+        $response = $this->postJson(self::ENDPOINT, $this->payload(), ['Origin' => 'https://example.com']);
+
+        $this->assertUnauthorized($response);
+        $response->assertHeader('Access-Control-Allow-Origin', '*');
     }
 }

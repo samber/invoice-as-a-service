@@ -64,6 +64,19 @@ Then run the same request against `http://localhost:8000/api/invoice/generate`.
 
 Optional features read their settings from environment variables. Copy `.env.dist` to `.env` and set the `MAIL_*` variables to enable email. See [PDF signature](docs/API.md#pdf-signature) for signing.
 
+### Authentication
+
+Authentication is optional and off by default. Set `API_TOKEN` in `.env` to require a token. Clients then send it in the `Authorization` header, and a missing or wrong token gets a `401`:
+
+```sh
+curl "http://localhost:8000/api/invoice/generate" \
+  -X POST -H "content-type: application/json" \
+  -H "Authorization: Bearer change-me" \
+  -o invoice.pdf -d @payload.json
+```
+
+Details in [Authentication](docs/API.md#authentication).
+
 ## Where the PDF goes
 
 The PDF is **always returned in the HTTP response**. Add an object to the payload to also send it to:

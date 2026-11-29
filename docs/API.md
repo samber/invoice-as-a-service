@@ -17,6 +17,7 @@ curl "https://invoice-as-a-service.example.com/api/invoice/generate" \
 - The token is only read from this header, never from the query string, the body or a cookie.
 - A missing, malformed or wrong token returns HTTP 401 with `WWW-Authenticate: Bearer` and the body `{"message": "Unauthenticated."}`. Rejected requests count against the rate limit.
 - `API_TOKEN` unset, empty or whitespace-only: no authentication, the API is open. Whitespace around the value is ignored.
+- Browser frontends send the same header. A token shipped in frontend code is visible to every user, so use the token for server-to-server calls.
 
 ## Full example
 
