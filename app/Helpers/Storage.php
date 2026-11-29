@@ -102,7 +102,8 @@ class Storage
 
     public function uploadWebhook($webhookSettings, $fileName, $request) {
         $url = $webhookSettings['url'];
-        $headers = $webhookSettings['headers'];
+        // Optional field: a body that sets its own url gets no env headers.
+        $headers = $webhookSettings['headers'] ?? [];
         $strRequest = json_encode($request);
 
         Log::info("Uploading invoice to webhook => " . $url);

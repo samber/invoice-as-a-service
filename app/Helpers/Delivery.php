@@ -15,6 +15,15 @@ class Delivery
     const BOOLEAN_KEYS = ['ftp' => ['ssl', 'passive']];
     const LIST_KEYS = ['email' => ['cc', 'bcc']];
 
+    // Fields that choose where a channel delivers. Env values (FTP login, webhook headers, recipients)
+    // belong to the env destination: once the body picks its own destination, none of them apply.
+    const DESTINATION_KEYS = [
+        'ftp' => ['host', 'port', 'path'],
+        'webhook' => ['url'],
+        'zapier' => ['zap_url'],
+        'email' => ['to', 'cc', 'bcc'],
+    ];
+
     public static function perRequestEnabled(): bool
     {
         return (bool) config('delivery.per_request_enabled');
@@ -39,7 +48,10 @@ class Delivery
     /**
      * Returns $data with, for each channel, the env defaults completed by the body fields.
      * A body field wins as a whole: lists and header maps are replaced, never appended.
-     * Null body values are absent fields; false and 0 are real values.
+     * Null body values are absent fields; false, 0 and '' are real values.
+     * A body that sets a DESTINATION_KEYS field gets no env defaults for that channel, so it
+     * must be complete on its own: missing required fields fail validation, and a channel
+     * without its key field (`ftp.host`, `email.to`...) does not run.
      */
     public static function withDefaults(array $data): array
     {
@@ -49,7 +61,12 @@ class Delivery
                 continue;
             }
 
-            $merged = array_filter($body, fn ($v) => $v !== null) + self::envDefaults($channel);
+            $body = array_filter($body, fn ($v) => $v !== null);
+            // Computed even when unused, so malformed env values fail every request.
+            $defaults = self::envDefaults($channel);
+            $setsDestination = array_intersect_key($body, array_flip(self::DESTINATION_KEYS[$channel] ?? [])) !== [];
+
+            $merged = $setsDestination ? $body : $body + $defaults;
             if ($merged !== []) {
                 $data[$channel] = $merged;
             }

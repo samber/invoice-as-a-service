@@ -8,7 +8,9 @@
 | Instance-wide delivery destinations for generated invoices. Values are raw
 | env strings: App\Helpers\Delivery casts and validates them per request.
 | Blank values mean "not configured". Request body fields win over these
-| defaults unless per_request_enabled is false.
+| defaults unless per_request_enabled is false. A body that sets its own
+| destination for a channel (Delivery::DESTINATION_KEYS) gets none of that
+| channel's defaults.
 |
 */
 
