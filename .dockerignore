@@ -1,0 +1,39 @@
+# Local environment files; .env.dist stays as the template.
+.env
+.env.*
+!.env.dist
+
+# Version control and CI metadata.
+.git
+.github
+.gitignore
+.gitattributes
+
+# Editor and tooling files.
+.idea
+.vscode
+.phpunit.result.cache
+
+# Logs; keep the placeholder so storage/logs exists.
+storage/logs/*
+!storage/logs/.gitignore
+
+# Credentials and local deployment settings.
+storage/*.key
+*.pem
+*.p12
+*.key
+.clever.json
+.data
+
+# Installed by `composer install` in the Dockerfile.
+vendor
+node_modules
+
+# Not needed at runtime.
+tests
+docker-compose*.yaml
+docs
+*.md
+example.pdf
+example.png
