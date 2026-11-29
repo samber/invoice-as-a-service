@@ -15,8 +15,14 @@ use Throwable;
  * and API key style headers, `password=`, `token=`... assignments, private key blocks, and the
  * secret values found in the application configuration. Personal data is not touched.
  *
+ * Control characters (line breaks, TAB, NUL, DEL, NEL, U+2028/U+2029) in any string are replaced by
+ * visible escapes, so a caller-controlled value cannot forge a second log line: Laravel's line
+ * formatter lets inline line breaks through. Secrets are redacted first, because a line break can be
+ * the separator of a `password:` rule or part of a multi-line secret.
+ *
  * Throwables found in the context are replaced by a text in Monolog's own layout, because a
- * formatter prints a Throwable after the processors ran, from the original message.
+ * formatter prints a Throwable after the processors ran, from the original message. Only its
+ * stack frames span several lines.
  *
  * The processor never throws and never returns the original text when it fails.
  */
@@ -84,6 +90,14 @@ class RedactSensitiveData implements ProcessorInterface
     /** `Basic <base64>`; the lookahead wants a digit, a symbol or an inner capital, so "Basic Information" stays. */
     private const BASIC_PATTERN = '~\b((?i:basic))\s+(?=[A-Za-z0-9+/]{0,200}(?:[0-9+/=]|[A-Za-z][A-Z]))[A-Za-z0-9+/]{8,}={0,2}~';
 
+    /** Cheap test run on every string: clean text skips the escaping. */
+    private const CONTROL_PATTERN = '~[\x00-\x1F\x7F]|\xC2\x85|\xE2\x80[\xA8\xA9]~';
+
+    /** Control character => visible escape. NEL, LS and PS are UTF-8 sequences, hence the string keys. */
+    private const CONTROL_ESCAPES = ["\r" => '\\r', "\n" => '\\n', "\t" => '\\t', "\u{85}" => '\\u0085', "\u{2028}" => '\\u2028', "\u{2029}" => '\\u2029'];
+
+    private ?array $controlEscapes = null;
+
     private ?string $keyAssignmentPattern = null;
     private ?string $keyNamePattern = null;
 
@@ -123,7 +137,7 @@ class RedactSensitiveData implements ProcessorInterface
             return $this->redactArray($value, $depth);
         }
         if ($value instanceof Throwable) {
-            return $this->redactString($this->describeThrowable($value));
+            return $this->describeThrowable($value);
         }
         if ($value instanceof Stringable) {
             return $this->redactString((string) $value);
@@ -155,7 +169,30 @@ class RedactSensitiveData implements ProcessorInterface
         return $redacted;
     }
 
+    /** Redacts secrets, then escapes control characters. */
     private function redactString(string $text): string
+    {
+        return $this->escapeControlCharacters($this->redactSecrets($text));
+    }
+
+    private function escapeControlCharacters(string $text): string
+    {
+        if ($text === '' || preg_match(self::CONTROL_PATTERN, $text) !== 1) {
+            return $text;
+        }
+
+        if ($this->controlEscapes === null) {
+            $this->controlEscapes = self::CONTROL_ESCAPES;
+            // Every other C0 control and DEL: \x00-style escape.
+            foreach (array_merge(range(0, 0x1F), [0x7F]) as $code) {
+                $this->controlEscapes[chr($code)] ??= sprintf('\\x%02x', $code);
+            }
+        }
+
+        return strtr($text, $this->controlEscapes);
+    }
+
+    private function redactSecrets(string $text): string
     {
         if ($text === '') {
             return $text;
@@ -255,20 +292,30 @@ class RedactSensitiveData implements ProcessorInterface
         return preg_match($this->keyNamePattern, $name) === 1;
     }
 
-    /** Text of a Throwable chain in Monolog's layout, so the log file reads as usual. */
+    /**
+     * Text of a Throwable chain in Monolog's layout, so the log file reads as usual. The first line
+     * of each exception is escaped, the stack frames are rebuilt without arguments: they can hold
+     * anything, and they are the only lines allowed after the first one.
+     */
     private function describeThrowable(Throwable $e): string
     {
         $parts = [];
         for ($i = 0; $e !== null && $i < self::MAX_EXCEPTION_CHAIN; $i++, $e = $e->getPrevious()) {
-            $parts[] = sprintf(
-                "[object] (%s(code: %s): %s at %s:%d)\n[stacktrace]\n%s",
+            $frames = [];
+            foreach ($e->getTrace() as $n => $frame) {
+                $call = ($frame['class'] ?? '') . ($frame['type'] ?? '') . ($frame['function'] ?? '');
+                $frames[] = $this->redactString(sprintf('#%d %s(%s): %s()', $n, $frame['file'] ?? '[internal function]', $frame['line'] ?? '', $call));
+            }
+            $frames[] = sprintf('#%d {main}', count($frames));
+
+            $parts[] = $this->redactString(sprintf(
+                '[object] (%s(code: %s): %s at %s:%d)',
                 get_class($e),
                 $e->getCode(),
                 $e->getMessage(),
                 $e->getFile(),
                 $e->getLine(),
-                $e->getTraceAsString(),
-            );
+            )) . "\n[stacktrace]\n" . implode("\n", $frames);
         }
 
         return implode("\n\nNext ", $parts);

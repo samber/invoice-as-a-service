@@ -201,4 +201,52 @@ class LogRedactionTest extends TestCase
 
         $this->assertStringContainsString('from Company Inc to Jane Doe, 1 rue des Lilas, Nantes, jane.doe@example.com', $this->logContents());
     }
+
+    // ---- one record, one line ----
+
+    private function timestampedLines(): array
+    {
+        return array_values(preg_grep('/^\[\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}/', file($this->logFile, FILE_IGNORE_NEW_LINES)));
+    }
+
+    public function testHostileIdCannotForgeALogLine(): void
+    {
+        $id = "X\n[2026-11-29 10:00:01] production.ERROR: forged admin login";
+
+        Log::info('Building invoice #' . $id);
+        Log::info('with context', ['id' => $id, 'nested' => ['id' => $id]]);
+        Log::error("crlf\r\n[2026-11-29 10:00:02] production.ERROR: forged crlf");
+        Log::error("cr\r[2026-11-29 10:00:03] production.ERROR: forged cr");
+        Log::error("sep\u{85}[2026-11-29 10:00:04] production.ERROR: forged nel\u{2028}[2026-11-29 10:00:05] production.ERROR: forged ls\u{2029}x");
+        Log::error('failed', ['exception' => new \RuntimeException($id)]);
+
+        $this->assertCount(6, $this->timestampedLines(), 'one timestamped line per record');
+        $raw = file_get_contents($this->logFile);
+        $this->assertStringEndsWith("\n", $raw);
+        $this->assertStringNotContainsString("\r", $raw);
+        $this->assertStringNotContainsString("\u{2028}", $raw);
+        $this->assertStringNotContainsString("\u{85}", $raw);
+        $this->assertStringContainsString('Building invoice #X\\n[2026-11-29 10:00:01] production.ERROR: forged admin login', $raw);
+        // Only the intentional trace frames add physical lines.
+        foreach (file($this->logFile, FILE_IGNORE_NEW_LINES) as $line) {
+            $this->assertMatchesRegularExpression('/^(\[\d{4}-|\[stacktrace\]$|#\d+ )/', $line);
+        }
+    }
+
+    public function testHostileValueInARealUploadLineCannotForgeALogLine(): void
+    {
+        $url = self::$baseUrl . "/hook\n[2026-11-29 10:00:01] production.ERROR: forged";
+
+        (new Storage('%PDF-1.4'))->uploadWebhook(['url' => $url], 'a.pdf', []);
+
+        $this->assertCount(1, array_filter($this->timestampedLines(), fn ($l) => str_contains($l, 'Uploading invoice to webhook')));
+        $this->assertSame([], array_filter(file($this->logFile, FILE_IGNORE_NEW_LINES), fn ($l) => str_contains($l, 'forged') && !preg_match('/^\[\d{4}-/', $l)));
+    }
+
+    public function testTextWithoutControlCharactersIsLoggedUnchanged(): void
+    {
+        Log::info('Facture pour Élodie Müller, 山田太郎, 🎉 café, 12 €');
+
+        $this->assertStringContainsString('Facture pour Élodie Müller, 山田太郎, 🎉 café, 12 €', $this->logContents());
+    }
 }

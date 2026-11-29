@@ -334,4 +334,5 @@ Secrets are masked in every log channel; personal data (names, addresses, emails
 - URLs keep scheme, host, port and path. Userinfo is dropped, and a query string or fragment becomes `?[redacted]` (presigned S3 URLs). A Zapier hook URL keeps only `https://hooks.zapier.com/hooks/catch/[redacted]`.
 - The value of `Authorization`, `X-Api-Key`, `X-Auth-Token` and of `password`, `token`, `secret`, `signature`, `api_key`, `access_key` style fields is replaced by `[redacted]`, as are `Bearer` and `Basic` credentials and private key blocks.
 - The secrets set in the environment (FTP, SMTP and signing passwords, `API_TOKEN`, `APP_KEY`, `DELIVERY_WEBHOOK_HEADERS` values...) are masked wherever they appear, when at least 6 characters long.
+- Line breaks and other control characters (TAB, NUL, DEL, NEL, U+2028, U+2029) in logged values are written as visible escapes (`\n`, `\t`, `\x00`, `\u2028`...), so a request value cannot forge a log line. Only the stack frames of an exception span several lines.
 - A failure of the masking itself replaces the whole log line with a fixed notice.

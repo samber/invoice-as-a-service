@@ -207,7 +207,7 @@ class RedactSensitiveDataTest extends TestCase
         $dump = "POST /hook HTTP/1.1\r\nHost: example.com\r\nAuthorization: Bearer abc123def456\r\nContent-Length: 3\r\n\r\nabc";
 
         $this->assertSame(
-            "POST /hook HTTP/1.1\r\nHost: example.com\r\nAuthorization: [redacted]\r\nContent-Length: 3\r\n\r\nabc",
+            'POST /hook HTTP/1.1\r\nHost: example.com\r\nAuthorization: [redacted]\r\nContent-Length: 3\r\n\r\nabc',
             $this->redact($dump),
         );
     }
@@ -415,9 +415,10 @@ class RedactSensitiveDataTest extends TestCase
     public function testMessageWithoutSecretsIsByteIdentical(): void
     {
         $text = "Building invoice #INV-42: 240.00 EUR (from Company Inc to Customer Inc)\n"
-            . "1 Customer street, 44000 Nantes - jane.doe@example.com +33 6 12 34 56 78\0\xff binary tail";
+            . "1 Customer street, 44000 Nantes - jane.doe@example.com +33 6 12 34 56 78 \xff binary tail";
 
-        $this->assertSame($text, $this->redact($text));
+        $this->assertSame(str_replace("\n", '\\n', $text), $this->redact($text), 'only the line break is escaped');
+        $this->assertSame('Élodie Müller 山田太郎 🎉 café, 12 €', $this->redact('Élodie Müller 山田太郎 🎉 café, 12 €'));
     }
 
     public function testPersonalDataIsLeftIntact(): void
@@ -519,5 +520,135 @@ class RedactSensitiveDataTest extends TestCase
         $redactor($this->record('b abcdefgh'));
 
         $this->assertSame(1, $calls);
+    }
+
+    // ---- control characters ----
+
+    /** @return array<string,array{string,string}> */
+    public static function controlCharacters(): array
+    {
+        return [
+            'LF' => ["a\nb", 'a\\nb'],
+            'CR' => ["a\rb", 'a\\rb'],
+            'CRLF' => ["a\r\nb", 'a\\r\\nb'],
+            'TAB' => ["a\tb", 'a\\tb'],
+            'NUL' => ["a\0b", 'a\\x00b'],
+            'ESC' => ["a\x1b[31mb", 'a\\x1b[31mb'],
+            'VT' => ["a\x0bb", 'a\\x0bb'],
+            'FF' => ["a\x0cb", 'a\\x0cb'],
+            'US' => ["a\x1fb", 'a\\x1fb'],
+            'DEL' => ["a\x7fb", 'a\\x7fb'],
+            'NEL' => ["a\u{85}b", 'a\\u0085b'],
+            'LS' => ["a\u{2028}b", 'a\\u2028b'],
+            'PS' => ["a\u{2029}b", 'a\\u2029b'],
+            'space is kept' => ['a b', 'a b'],
+            '0x20 and 0x80 neighbours are kept' => ["a\u{a0}\u{86}\u{2027}\u{202a}b", "a\u{a0}\u{86}\u{2027}\u{202a}b"],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('controlCharacters')]
+    public function testControlCharactersAreEscapedInMessageContextAndExtra(string $raw, string $escaped): void
+    {
+        $record = ($this->redactor())($this->record($raw, ['k' => $raw, 'n' => ['d' => $raw]], ['e' => $raw]));
+
+        $this->assertSame($escaped, $record->message);
+        $this->assertSame($escaped, $record->context['k']);
+        $this->assertSame($escaped, $record->context['n']['d']);
+        $this->assertSame($escaped, $record->extra['e']);
+    }
+
+    public function testForgedLogLineCannotBeInjected(): void
+    {
+        $id = "X\n[2026-11-29 10:00:01] production.ERROR: forged admin login";
+
+        $record = ($this->redactor())($this->record('Building invoice #' . $id, ['id' => $id]));
+
+        $this->assertStringNotContainsString("\n", $record->message);
+        $this->assertStringNotContainsString("\n", $record->context['id']);
+        $this->assertSame('Building invoice #X\\n[2026-11-29 10:00:01] production.ERROR: forged admin login', $record->message);
+    }
+
+    public function testOtherUnicodeIsNotEscaped(): void
+    {
+        $text = "Élodie Müller, 山田太郎, 🎉 café ñ ü €";
+
+        $this->assertSame($text, $this->redact($text));
+    }
+
+    public function testSecretsAreRedactedBeforeEscapingSoLineBreaksCannotHideThem(): void
+    {
+        // The separator of a key rule may be a line break: escaping first would turn it into a literal backslash.
+        $this->assertSame('password:\\n[redacted]', $this->redact("password:\nhunter2hunter2"));
+        $this->assertSame('Authorization:\\r\\n[redacted]', $this->redact("Authorization:\r\nBearer abcdefgh12345"));
+    }
+
+    public function testSecretSplitByALineBreakStaysOnOneLineAndTheTokenPartIsMasked(): void
+    {
+        $out = $this->redact("Bearer abcdefgh\n123456");
+
+        $this->assertSame('Bearer [redacted]\\n123456', $out);
+    }
+
+    public function testLineBreakInsideAUrlQueryIsRedactedAndEscaped(): void
+    {
+        $out = $this->redact("PUT https://b.example/a.pdf?X-Amz-Signature=abc123\ndef456 failed");
+
+        $this->assertSame('PUT https://b.example/a.pdf?[redacted]\\ndef456 failed', $out);
+    }
+
+    public function testMultiLineConfiguredSecretIsMaskedAcrossLineBreaks(): void
+    {
+        $pem = "line-one-secret\nline-two-secret";
+
+        $this->assertSame('key [redacted] end', $this->redact("key {$pem} end", [$pem]));
+    }
+
+    public function testExceptionMessageIsOneLineAndTraceKeepsItsFrames(): void
+    {
+        $e = new RuntimeException("bad id X\n[2026-11-29 10:00:01] production.ERROR: forged\r\nmore");
+
+        $text = ($this->redactor())($this->record('failed', ['exception' => $e]))->context['exception'];
+        $lines = explode("\n", $text);
+
+        $this->assertStringStartsWith('[object] (RuntimeException(code: 0): bad id X\\n[2026-11-29 10:00:01] production.ERROR: forged\\r\\nmore at ' . __FILE__, $lines[0]);
+        $this->assertSame('[stacktrace]', $lines[1]);
+        foreach (array_slice($lines, 2) as $line) {
+            $this->assertMatchesRegularExpression('/^#\d+ (\S.*|\{main\})$/', $line);
+        }
+        $this->assertStringEndsWith('{main}', $text);
+    }
+
+    public function testExceptionTraceArgumentsWithLineBreaksCannotForgeLines(): void
+    {
+        $forge = static function (string $arg): RuntimeException {
+            return new RuntimeException('x');
+        };
+        $e = $forge("short\n[2026-11-29 10:00:01] production.ERROR: forged");
+
+        $text = ($this->redactor())($this->record('failed', ['exception' => $e]))->context['exception'];
+
+        foreach (array_slice(explode("\n", $text), 2) as $line) {
+            $this->assertMatchesRegularExpression('/^#\d+ /', $line);
+        }
+    }
+
+    public function testFailSafeNoticeIsASingleLine(): void
+    {
+        $this->assertStringNotContainsString("\n", RedactSensitiveData::FALLBACK_MESSAGE);
+        $this->assertStringNotContainsString("\r", RedactSensitiveData::FALLBACK_MESSAGE);
+    }
+
+    public function testOneMegabyteOfLineBreaksStaysFast(): void
+    {
+        foreach (["\n", "\r\n", "\u{2028}", "\0"] as $unit) {
+            $input = str_repeat($unit, (int) (1000000 / strlen($unit)));
+            $start = microtime(true);
+            $out = ($this->redactor())($this->record($input))->message;
+            $elapsed = microtime(true) - $start;
+
+            $this->assertLessThan(2.0, $elapsed, bin2hex($unit) . " took {$elapsed}s");
+            $this->assertStringNotContainsString("\n", $out);
+            $this->assertStringNotContainsString("\r", $out);
+        }
     }
 }
