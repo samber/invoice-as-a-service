@@ -2,6 +2,22 @@
 
 Endpoint: `POST /api/invoice/generate`, JSON body. See the [README](../README.md) for a quick start.
 
+## Authentication
+
+Authentication is optional and off by default. When the operator sets the `API_TOKEN` environment variable, every `/api` request must send that token in the `Authorization` header:
+
+```sh
+curl "https://invoice-as-a-service.example.com/api/invoice/generate" \
+  -X POST -H "content-type: application/json" \
+  -H "Authorization: Bearer $API_TOKEN" \
+  -d '{...}'
+```
+
+- The scheme is `Bearer`, in any case (`bearer` works too). The token is case-sensitive.
+- The token is only read from this header, never from the query string, the body or a cookie.
+- A missing, malformed or wrong token returns HTTP 401 with `WWW-Authenticate: Bearer` and the body `{"message": "Unauthenticated."}`. Rejected requests count against the rate limit.
+- `API_TOKEN` unset, empty or whitespace-only: no authentication, the API is open. Whitespace around the value is ignored.
+
 ## Full example
 
 Every property, with every destination. Each destination object is optional: remove the ones you do not use. The credentials and URLs are placeholders.
