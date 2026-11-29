@@ -17,7 +17,7 @@ jobs:
         # Keep in sync with the Dockerfile base image.
         php: ["8.5"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: shivammathur/setup-php@v2
         with:
