@@ -296,7 +296,7 @@ Requests above a limit fail and nothing is generated or delivered.
 
 | Field                                                         | Limit                                                                                                                      |
 | ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| Request body                                                  | 4 MiB (4,194,304 bytes), read from the `Content-Length` header                                                             |
+| Request body                                                  | up to 8 MB (PHP `post_max_size`); larger requests get HTTP 413                                                             |
 | Requests per client                                           | 120 per minute                                                                                                             |
 | `items`                                                       | 1 to 500 items                                                                                                             |
 | `items[].price`, `items[].quantity`                           | 0 to 1,000,000,000                                                                                                         |
@@ -309,9 +309,8 @@ Requests above a limit fail and nothing is generated or delivered.
 | `webhook.headers`                                             | up to 20 headers; each value is a string of up to 4,096 characters                                                         |
 | `zapier.filename`                                             | up to 255 characters                                                                                                       |
 
-- A body above 4 MiB returns HTTP 413 with `{"message": "Request body too large."}`. A body sent without `Content-Length` (chunked) is not measured by this check.
 - A request above any other limit returns HTTP 422 with the usual error object, one key per field: `{"items": ["..."]}`. The `items[].price x quantity` limit is reported on the key of the item, for example `items.2`.
-- More than 120 requests per minute from one client return HTTP 429. Requests rejected with 413 or 401 count against the limit.
+- More than 120 requests per minute from one client return HTTP 429. Requests rejected with 401 count against the limit.
 - `customer.other` and `company.other` must be arrays. Each entry is a string or an object `{title, content}` where both are strings. Other types return 422.
 - `webhook.headers` must be an object of strings. It can be left out.
 - `company.logo_b64` must be valid base64 (invalid characters are rejected) and a readable image. Larger or unreadable images return 422.

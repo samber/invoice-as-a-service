@@ -22,8 +22,6 @@ class InvoiceLimitsTest extends TestCase
 {
     private const ENDPOINT = '/api/invoice/generate';
 
-    private const MAX_REQUEST_BYTES = 4 * 1024 * 1024;
-
     // Encoded length (data URI prefix included) accepted for company.logo_b64.
     private const MAX_LOGO_B64_CHARS = 2800000;
 
@@ -540,46 +538,6 @@ class InvoiceLimitsTest extends TestCase
     }
 
     // Request level
-
-    private function bodyOfSize(int $bytes): string
-    {
-        $json = json_encode(array_replace($this->payload(), ['lang' => 'fr']));
-        $this->assertLessThanOrEqual($bytes, strlen($json));
-
-        // Trailing whitespace keeps the JSON valid.
-        return $json . str_repeat(' ', $bytes - strlen($json));
-    }
-
-    private function postBody(string $body): TestResponse
-    {
-        return $this->call('POST', self::ENDPOINT, [], [], [], [
-            'CONTENT_TYPE' => 'application/json',
-            'CONTENT_LENGTH' => strlen($body),
-            'HTTP_ACCEPT' => 'application/json',
-        ], $body);
-    }
-
-    public function testBodyAtSizeLimitReachesValidation(): void
-    {
-        $response = $this->postBody($this->bodyOfSize(self::MAX_REQUEST_BYTES));
-
-        $response->assertStatus(422);
-        $this->assertArrayHasKey('lang', $response->json());
-    }
-
-    public function testBodyOneByteOverSizeLimitIsRejectedWith413(): void
-    {
-        $response = $this->postBody($this->bodyOfSize(self::MAX_REQUEST_BYTES + 1));
-
-        $response->assertStatus(413);
-        $this->assertStringContainsString('application/json', $response->headers->get('Content-Type'));
-        $this->assertIsString($response->json('message'));
-    }
-
-    public function testEmptyBodyIsNotAffectedBySizeLimit(): void
-    {
-        $this->postJson(self::ENDPOINT, [])->assertStatus(422);
-    }
 
     public function testRateLimitIs120RequestsPerMinute(): void
     {
