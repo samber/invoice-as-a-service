@@ -35,6 +35,11 @@ return [
     //     'secret' => env('STRIPE_SECRET'),
     // ],
 
+    // Bearer token required on every /api route. Unset, empty or whitespace-only: no authentication.
+    'api' => [
+        'token' => env('API_TOKEN'),
+    ],
+
     's3' => [
         'timeout' => (int) env('AWS_S3_TIMEOUT', 5),     // in seconds
     ],
