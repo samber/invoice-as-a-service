@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Helpers\Delivery;
+use App\Helpers\Storage;
 use App\Mail\InvoiceMail;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\Validator;
@@ -334,12 +336,13 @@ class DeliveryConfigTest extends TestCase
 
     public function testBodyWebhookUrlDoesNotReceiveEnvHeaders(): void
     {
-        Validator::fakeDnsLookups();
         config(['delivery.webhook' => ['url' => $this->localhostUrl('/env-hook'), 'headers' => '{"x-env-token":"env-token"}']]);
 
-        $this->postJson('/api/invoice/generate', $this->payload(['webhook' => ['url' => $this->localhostUrl('/body-hook')]]))
-            ->assertStatus(201)
-            ->assertJsonPath('webhook.uploaded', true);
+        // A request-supplied webhook URL must be https, which the http stand-in cannot serve: merge the
+        // settings as the controller does and deliver them through Storage.
+        $settings = Delivery::withDefaults(['webhook' => ['url' => $this->localhostUrl('/body-hook')]])['webhook'];
+        $result = (new Storage("%PDF-1.4\n"))->uploadWebhook($settings, 'invoice.pdf', []);
+        $this->assertTrue($result['uploaded']);
 
         $requests = $this->captured();
         $this->assertCount(1, $requests);
