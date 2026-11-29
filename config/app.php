@@ -39,7 +39,7 @@ return [
     |
     */
 
-    'debug' => getenv('APP_DEBUG') ? getenv('APP_DEBUG') == "false" : false,
+    'debug' => (bool) env('APP_DEBUG', false),
 
     /*
     |--------------------------------------------------------------------------
