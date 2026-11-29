@@ -13,6 +13,7 @@ use App\Helpers\Storage;
 use App\Helpers\Email;
 use App\Helpers\Delivery;
 use App\Helpers\NumberFormat;
+use App\Rules\HttpUrl;
 use App\Rules\NumberFormatExample;
 use App\Rules\OtherField;
 use App\Rules\Base64Image;
@@ -49,7 +50,7 @@ class InvoiceController extends Controller
             'date' => 'required|integer|min:0|max:2147483647',
             'due_date' => 'required|integer|min:0|max:2147483647',
             'paid' => 'nullable|boolean',
-            'payment_link' => 'nullable|string|active_url',
+            'payment_link' => ['nullable', 'string', 'max:2048', new HttpUrl(), 'active_url'],
 
             // optional
             'purchase_order' => 'nullable|string|max:255',
