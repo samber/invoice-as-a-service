@@ -225,6 +225,21 @@ When S3 cannot be reached (connection refused, DNS or TLS failure, timeout), `re
 | **passive**  | boolean |    no    | If it should use a passive connection, default is true.                | true               |
 | **path**     | string  |   yes    | The full path on the server where you want the invoice to be uploaded. | "/home/john/share" |
 
+Limits. A value that breaks one returns HTTP 422 with the error under the key of the field (`ftp.host`...), and no FTP connection is opened. Lengths count characters.
+
+| Field        | Type    | Limit                                                                                                     |
+| ------------ | ------- | --------------------------------------------------------------------------------------------------------- |
+| **ftp**      | object  | Must be an object.                                                                                        |
+| **host**     | string  | 1 to 253 characters (DNS name limit). No whitespace and no control character (NUL to space, DEL).        |
+| **port**     | integer | 1 to 65535. A numeric string such as `"21"` is accepted.                                                  |
+| **ssl**      | boolean | `true`, `false`, `1`, `0`, `"1"` or `"0"`. Text such as `"yes"` or `"false"` is refused.                  |
+| **passive**  | boolean | Same values as `ssl`.                                                                                     |
+| **username** | string  | 1 to 255 characters. No control character (NUL to US, DEL). Spaces are allowed.                           |
+| **password** | string  | 1 to 1024 characters. No NUL, CR or LF: FTP is line based, so a line break would inject a second command. |
+| **path**     | string  | 1 to 4096 characters (`PATH_MAX`). No control character (NUL to US, DEL). Spaces are allowed.            |
+
+Other keys inside `ftp` are ignored. The same limits apply to the values set with the `DELIVERY_FTP_*` variables: they are checked after the merge with the request, so a request that uses an invalid environment value fails with HTTP 422 instead of reaching the FTP server.
+
 ### Webhook upload
 
 | Property    | Type   | Required | Description                                         | Example                                     |

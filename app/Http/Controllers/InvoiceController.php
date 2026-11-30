@@ -27,6 +27,23 @@ class InvoiceController extends Controller
 
     private const DEFAULT_DECIMALS = 2;
 
+    // FTP is a line protocol: USER, PASS and CWD send these values verbatim followed by CRLF, so a CR
+    // or LF inside one would start a second command. Lengths are in characters.
+    // A DNS name is at most 253 characters.
+    private const FTP_MAX_HOST_LENGTH = 253;
+    // Common server limits for a login name sit at 255 or below.
+    private const FTP_MAX_USERNAME_LENGTH = 255;
+    // Room for long generated tokens and passphrases without allowing megabytes on the wire.
+    private const FTP_MAX_PASSWORD_LENGTH = 1024;
+    // PATH_MAX on Linux.
+    private const FTP_MAX_PATH_LENGTH = 4096;
+    // Host: no whitespace, no control character (NUL to space, DEL).
+    private const FTP_HOST_PATTERN = '/\A[^\x00-\x20\x7F]+\z/';
+    // Username and path: no control character (NUL to US, DEL). Spaces are legal.
+    private const FTP_NO_CONTROL_PATTERN = '/\A[^\x00-\x1F\x7F]+\z/';
+    // Password: only NUL, CR and LF are refused, so tabs and any printable character stay usable.
+    private const FTP_PASSWORD_PATTERN = '/\A[^\x00\r\n]+\z/';
+
     public function generate(Request $request)
     {
         // Webhook and Zapier receive the request as the caller sent it: the instance-wide delivery
@@ -115,13 +132,14 @@ class InvoiceController extends Controller
             's3.presigned_url' => ['bail', 'nullable', 'string', 'max:4096', 'active_url', new PublicUrl()],
 
             // upload pdf into ftp - optional
-            'ftp.host' => 'nullable|string',
-            'ftp.port' => 'nullable|integer',
+            'ftp' => 'nullable|array',
+            'ftp.host' => ['bail', 'nullable', 'string', 'max:' . self::FTP_MAX_HOST_LENGTH, 'regex:' . self::FTP_HOST_PATTERN],
+            'ftp.port' => 'bail|nullable|integer|min:1|max:65535',
             'ftp.ssl' => 'nullable|boolean',
             'ftp.passive' => 'nullable|boolean',
-            'ftp.username' => 'nullable|string|required_with:ftp.host',
-            'ftp.password' => 'nullable|string|required_with:ftp.host',
-            'ftp.path' => 'nullable|string|required_with:ftp.host',
+            'ftp.username' => ['bail', 'nullable', 'string', 'required_with:ftp.host', 'max:' . self::FTP_MAX_USERNAME_LENGTH, 'regex:' . self::FTP_NO_CONTROL_PATTERN],
+            'ftp.password' => ['bail', 'nullable', 'string', 'required_with:ftp.host', 'max:' . self::FTP_MAX_PASSWORD_LENGTH, 'regex:' . self::FTP_PASSWORD_PATTERN],
+            'ftp.path' => ['bail', 'nullable', 'string', 'required_with:ftp.host', 'max:' . self::FTP_MAX_PATH_LENGTH, 'regex:' . self::FTP_NO_CONTROL_PATTERN],
 
             // upload pdf into webhook - optional
             'webhook.url' => $webhookUrlRules,
