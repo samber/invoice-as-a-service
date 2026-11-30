@@ -9,6 +9,9 @@ use Monolog\Processor\PsrLogMessageProcessor;
 // records it writes. tests/Feature/LogRedactionTest fails when a channel misses it.
 $redactSecrets = [RedactSensitiveDataTap::class];
 
+// An empty LOG_LEVEL counts as unset: Monolog rejects an empty level name.
+$logLevel = env('LOG_LEVEL') ?: 'debug';
+
 return [
 
     /*
@@ -67,7 +70,7 @@ return [
             'driver' => 'single',
             'tap' => $redactSecrets,
             'path' => storage_path('logs/laravel.log'),
-            'level' => getenv('LOG_LEVEL') ? getenv('LOG_LEVEL') : 'debug',
+            'level' => $logLevel,
             'replace_placeholders' => true,
         ],
 
@@ -75,7 +78,7 @@ return [
             'driver' => 'daily',
             'tap' => $redactSecrets,
             'path' => storage_path('logs/laravel.log'),
-            'level' => getenv('LOG_LEVEL') ? getenv('LOG_LEVEL') : 'debug',
+            'level' => $logLevel,
             'replace_placeholders' => true,
             'days' => 7,
         ],
@@ -84,7 +87,7 @@ return [
             'driver' => 'monthly',
             'tap' => $redactSecrets,
             'path' => storage_path('logs/laravel.log'),
-            'level' => getenv('LOG_LEVEL') ? getenv('LOG_LEVEL') : 'debug',
+            'level' => $logLevel,
             'max_files' => 3,
             'replace_placeholders' => true,
         ],
@@ -95,7 +98,7 @@ return [
             'url' => env('LOG_SLACK_WEBHOOK_URL'),
             'username' => 'Laravel Log',
             'emoji' => ':boom:',
-            'level' => getenv('LOG_LEVEL') ? getenv('LOG_LEVEL') : 'debug',
+            'level' => $logLevel,
             'replace_placeholders' => true,
         ],
 
@@ -104,7 +107,7 @@ return [
         'papertrail' => [
             'driver' => 'monolog',
             'tap' => $redactSecrets,
-            'level' => getenv('LOG_LEVEL') ? getenv('LOG_LEVEL') : 'debug',
+            'level' => $logLevel,
             'handler' => env('LOG_PAPERTRAIL_HANDLER', SyslogUdpHandler::class),
             'handler_with' => [
                 'host' => env('PAPERTRAIL_URL'),
@@ -117,7 +120,7 @@ return [
         'stderr' => [
             'driver' => 'monolog',
             'tap' => $redactSecrets,
-            'level' => getenv('LOG_LEVEL') ? getenv('LOG_LEVEL') : 'debug',
+            'level' => $logLevel,
             'handler' => StreamHandler::class,
             'handler_with' => [
                 'stream' => 'php://stderr',
@@ -129,7 +132,7 @@ return [
         'syslog' => [
             'driver' => 'syslog',
             'tap' => $redactSecrets,
-            'level' => getenv('LOG_LEVEL') ? getenv('LOG_LEVEL') : 'debug',
+            'level' => $logLevel,
             'replace_placeholders' => true,
         ],
 
@@ -142,7 +145,7 @@ return [
         'errorlog' => [
             'driver' => 'errorlog',
             'tap' => $redactSecrets,
-            'level' => getenv('LOG_LEVEL') ? getenv('LOG_LEVEL') : 'debug',
+            'level' => $logLevel,
             'replace_placeholders' => true,
         ],
     ],
