@@ -13,7 +13,7 @@ use Tests\TestCase;
 
 /**
  * Instance-wide delivery settings (DELIVERY_* env vars, config/delivery.php) and the
- * DELIVERY_PER_REQUEST_ENABLED switch that locks delivery settings out of the request body.
+ * PER_REQUEST_STORAGE_ENABLED switch that locks delivery settings out of the request body.
  */
 class DeliveryConfigTest extends TestCase
 {
@@ -109,17 +109,32 @@ class DeliveryConfigTest extends TestCase
         $this->assertTrue(config('delivery.per_request_enabled'));
     }
 
+    /**
+     * Loads config/delivery.php with the given env values (null unsets a variable).
+     *
+     * @param array<string, ?string> $env
+     */
+    private function loadDeliveryConfig(array $env): array
+    {
+        $previous = [];
+        foreach ($env as $name => $value) {
+            $previous[$name] = getenv($name);
+            $value === null ? putenv($name) : putenv("{$name}={$value}");
+        }
+
+        try {
+            return require base_path('config/delivery.php');
+        } finally {
+            foreach ($previous as $name => $value) {
+                $value === false ? putenv($name) : putenv("{$name}={$value}");
+            }
+        }
+    }
+
     #[DataProvider('switchValueProvider')]
     public function testPerRequestSwitchParsesEnvValue(?string $env, bool $expected): void
     {
-        $previous = getenv('DELIVERY_PER_REQUEST_ENABLED');
-        $env === null ? putenv('DELIVERY_PER_REQUEST_ENABLED') : putenv("DELIVERY_PER_REQUEST_ENABLED={$env}");
-
-        try {
-            $config = require base_path('config/delivery.php');
-        } finally {
-            $previous === false ? putenv('DELIVERY_PER_REQUEST_ENABLED') : putenv("DELIVERY_PER_REQUEST_ENABLED={$previous}");
-        }
+        $config = $this->loadDeliveryConfig(['PER_REQUEST_STORAGE_ENABLED' => $env]);
 
         $this->assertSame($expected, $config['per_request_enabled']);
     }
@@ -135,7 +150,19 @@ class DeliveryConfigTest extends TestCase
             '0' => ['0', false],
             'off' => ['off', false],
             'garbage fails closed' => ['maybe', false],
+            'FALSE' => ['FALSE', false],
+            'no' => ['no', false],
+            'padded false' => [' false ', false],
+            'truncated true fails closed' => ['tru', false],
         ];
+    }
+
+    /** The switch was renamed without a fallback: the old variable no longer has any effect. */
+    public function testPreviousSwitchNameIsIgnored(): void
+    {
+        $config = $this->loadDeliveryConfig(['PER_REQUEST_STORAGE_ENABLED' => null, 'DELIVERY_PER_REQUEST_ENABLED' => 'false']);
+
+        $this->assertTrue($config['per_request_enabled']);
     }
 
     public function testDisabledSwitchRejectsEmailInBody(): void
