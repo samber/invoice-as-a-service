@@ -356,6 +356,18 @@ Requests above a limit fail and nothing is generated or delivered.
 
 `company.logo_url` must be reachable from the server running `invoice-as-a-service`. Use `company.logo_b64` to send the image inline.
 
+### File names
+
+The PDF is named `invoice_<id>_<unix time>.pdf`, where `<id>` is the invoice `id` reduced to the characters `A-Z a-z 0-9 . _ -`. The same name is used for the FTP file, the `filename` of the webhook and Zapier file part, and the email attachment. The `id` itself is not changed: the PDF and the email subject and body show it as sent.
+
+- Accented letters and other characters with an ASCII equivalent are transliterated (`é` becomes `e`). Every other character, including `/`, `\`, quotes, spaces, control characters and emoji, is replaced by `_` or dropped.
+- Runs of `_` or `.` collapse into one. Leading `.`, `_` and `-`, and trailing `.` and `_`, are removed, so `../../etc/passwd` becomes `etc_passwd`.
+- A name that is a Windows device name (`CON`, `NUL`, `COM1`...) gets a `_` prefix.
+- The `<id>` part is at most 200 characters. An `id` with nothing left after cleaning, such as `...`, becomes `unnamed`.
+- An `id` such as `x/a/b/c` is uploaded as `invoice_x_a_b_c_<unix time>.pdf`: an upload no longer creates subdirectories on the FTP server.
+
+`zapier.filename` (and `DELIVERY_ZAPIER_FILENAME`) goes through the same cleaning, (200 characters at most, the extension kept), then is sent as the `filename` of the file part and as the `filename` field. It is used as given otherwise: no extension is added, and an extension the caller wrote (`.pdf`) is kept. The `extension` field stays `pdf`. When nothing is left after cleaning, the default `invoice_<id>_<unix time>.pdf` name is sent.
+
 ### PDF metadata
 
 Every generated PDF carries these document properties:

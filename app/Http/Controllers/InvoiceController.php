@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\App;
 use App\Helpers\PDF;
 use App\Helpers\Storage;
 use App\Helpers\Email;
+use App\Helpers\FileName;
 use App\Helpers\Delivery;
 use App\Helpers\NumberFormat;
 use App\Rules\HttpsUrl;
@@ -43,6 +44,9 @@ class InvoiceController extends Controller
     private const FTP_NO_CONTROL_PATTERN = '/\A[^\x00-\x1F\x7F]+\z/';
     // Password: only NUL, CR and LF are refused, so tabs and any printable character stay usable.
     private const FTP_PASSWORD_PATTERN = '/\A[^\x00\r\n]+\z/';
+
+    // File name part used when an invoice id has no character left to build one from (id "...", "///").
+    private const FALLBACK_FILE_ID = 'unnamed';
 
     public function generate(Request $request)
     {
@@ -221,7 +225,8 @@ class InvoiceController extends Controller
         $doc = $pdf->build('default');
 
 		$response = [];
-        $fileName = "invoice_". $data["id"] ."_" . time() .".pdf";
+        // The id stays free text on the PDF and in the email; only the file name derived from it is restricted.
+        $fileName = "invoice_". FileName::sanitize($data["id"], self::FALLBACK_FILE_ID) ."_" . time() .".pdf";
 
         if (isset($data['s3']) && isset($data['s3']['presigned_url'])) {
             $storage = new Storage($doc);
