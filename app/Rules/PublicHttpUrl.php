@@ -9,9 +9,32 @@ use Illuminate\Contracts\Validation\Rule;
 // a non-http scheme (file://, php://, gopher://...).
 class PublicHttpUrl implements Rule
 {
-    public function __construct()
+    /** @var (callable(string): array<int, string>)|null Replaces the DNS lookup; tests only. */
+    private static $resolver = null;
+
+    /**
+     * Replaces the DNS lookup with $resolver (host => list of IP strings), or restores the real
+     * one with null. Keeps validation tests offline and deterministic.
+     */
+    public static function resolveUsing(?callable $resolver): void
     {
-        //
+        self::$resolver = $resolver;
+    }
+
+    /** @return array<int, string> every A and AAAA address of $host */
+    private static function resolve(string $host): array
+    {
+        if (self::$resolver !== null)
+            return (self::$resolver)($host);
+
+        $ips = [];
+        $records = @dns_get_record($host, DNS_A | DNS_AAAA);
+        foreach ($records ?: [] as $r) {
+            if (isset($r['ip']))   $ips[] = $r['ip'];
+            if (isset($r['ipv6'])) $ips[] = $r['ipv6'];
+        }
+
+        return $ips;
     }
 
     public function passes($attribute, $value)
@@ -29,14 +52,7 @@ class PublicHttpUrl implements Rule
         $host = $parts['host'];
 
         // Resolve every A/AAAA record and reject any address in a private or reserved range.
-        $ips = [];
-        $records = @dns_get_record($host, DNS_A | DNS_AAAA);
-        if ($records) {
-            foreach ($records as $r) {
-                if (isset($r['ip']))   $ips[] = $r['ip'];
-                if (isset($r['ipv6'])) $ips[] = $r['ipv6'];
-            }
-        }
+        $ips = self::resolve($host);
         if (filter_var($host, FILTER_VALIDATE_IP))
             $ips[] = $host;
 
