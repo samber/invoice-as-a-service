@@ -101,7 +101,7 @@ The service makes network requests to addresses **the caller chooses**: the dest
 
 **Other levers:**
 
-- `DELIVERY_PER_REQUEST_ENABLED=false` rejects any request that carries `s3`, `ftp`, `webhook`, `zapier` or `email` (HTTP 422). Only the destinations you set with `DELIVERY_*` run. It does **not** cover the remote logo: `company.logo_url` is still fetched. See [instance-wide delivery settings](docs/API.md#instance-wide-delivery-settings).
+- `PER_REQUEST_STORAGE_ENABLED=false` rejects any request that carries `s3`, `ftp`, `webhook`, `zapier` or `email` (HTTP 422). Only the destinations you set with `DELIVERY_*` run. The previous name `DELIVERY_PER_REQUEST_ENABLED` still works. It does **not** cover the remote logo: `company.logo_url` is still fetched. See [instance-wide delivery settings](docs/API.md#instance-wide-delivery-settings).
 - `API_TOKEN` limits who can call the API: see [Authentication](#authentication).
 - Requests are limited to 120 per minute per client, and the other [limits](docs/API.md#limits) apply. Behind a reverse proxy, set `TRUSTED_PROXIES` so the limit sees the real client address.
 
