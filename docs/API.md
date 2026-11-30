@@ -405,9 +405,23 @@ Set a certificate and its private key, both PEM encoded, with environment variab
 | **PDF_SIGN_KEY_FILE_PATH**  | Path to the private key file, used when `PDF_SIGN_KEY` is empty           |
 | **PDF_SIGN_KEY_PASSPHRASE** | Passphrase of the private key (optional)                                  |
 
+Two optional variables make the signature verifiable by third parties:
+
+| Variable                       | Description                                                                     |
+| ------------------------------ | ------------------------------------------------------------------------------- |
+| **PDF_SIGN_CHAIN**             | Intermediate certificates of your CA, PEM bundle as plain text (`\n` accepted)  |
+| **PDF_SIGN_CHAIN_FILE_PATH**   | Path to the intermediate certificates file, used when `PDF_SIGN_CHAIN` is empty |
+| **PDF_SIGN_TIMESTAMP_URL**     | HTTP(S) URL of an RFC 3161 timestamp authority. Empty means no timestamp        |
+| **PDF_SIGN_TIMESTAMP_TIMEOUT** | Seconds to wait for the timestamp authority, `10` by default                    |
+
 - Signing is on as soon as a certificate and a key are set. Nothing set means no signing.
 - Only one of the two set, an unreadable file, a wrong passphrase or a key that does not match the certificate fails the request with a server error. An invoice is never silently sent unsigned.
 - A self-signed certificate works, but readers show it as untrusted. Use a certificate from a CA trusted by your readers (for example an Adobe Approved Trust List one) to get a green check.
+- **Chain.** Readers validate the signer's certificate up to a trusted root. Most CAs issue through an intermediate certificate that readers do not have: put it in `PDF_SIGN_CHAIN`, otherwise the check stays orange. List the intermediates only, not the root and not the signer's certificate. Text between the PEM blocks is ignored, and a bundle without a valid certificate fails the request.
+- **Timestamp.** A timestamp from a trusted authority proves the signature was made while your certificate was valid, so it stays valid after the certificate expires. The service sends the SHA-256 of the signature to the authority (nothing else leaves the server) and embeds the signed reply. Free authorities exist, and most CAs run one for their customers.
+- A timestamp authority that is down, slow (see the timeout), refuses the request or answers for another request fails the request with a server error. Signing never falls back to an untimestamped signature.
+- A chain or a timestamp URL without a certificate and key fails the request, so a half-set configuration is never ignored.
+- Each timestamp and each chain certificate adds a few KB to the PDF.
 
 Generate a self-signed pair for testing:
 

@@ -17,6 +17,13 @@ class PdfSigner
     // is ~2 KB with RSA-4096 / ECDSA; the rest is headroom for long subject names.
     private const SIGNATURE_RESERVED_BYTES = 8192;
 
+    // Extra room when a timestamp is requested: a token carries the authority's certificates
+    // (~3 to 6 KB) and the authority's reply size is not under our control.
+    private const TIMESTAMP_RESERVED_BYTES = 8192;
+
+    // Default wait for the timestamp authority. A slow authority delays every invoice, so keep it short.
+    private const DEFAULT_TIMESTAMP_TIMEOUT_SECONDS = 10;
+
     // Width of each /ByteRange number. Fixed so the placeholder can be replaced in place
     // without shifting the offsets it describes.
     private const BYTE_RANGE_DIGITS = 10;
@@ -29,11 +36,25 @@ class PdfSigner
 
     private const FIELD_NAME = 'Signature1';
 
+    /**
+     * @param  string  $chain  PEM intermediate certificates to embed after the signer's, or ''
+     */
     private function __construct(
         private readonly string $certificate,
         private readonly mixed $privateKey,
         private readonly string $signerName,
+        private readonly string $chain = '',
+        private readonly ?Timestamper $timestamper = null,
     ) {
+    }
+
+    // PEM is base64 (4 chars per 3 bytes) and the hex in /Contents doubles the DER size again,
+    // which the reservation already counts, so the chain costs its PEM length times 3/4 in bytes.
+    private function reservedBytes(): int
+    {
+        return self::SIGNATURE_RESERVED_BYTES
+            + intdiv(strlen($this->chain) * 3, 4)
+            + ($this->timestamper !== null ? self::TIMESTAMP_RESERVED_BYTES : 0);
     }
 
     /**
@@ -47,7 +68,14 @@ class PdfSigner
         $cert = self::readPem($config['cert'] ?? null, $config['cert_file_path'] ?? null, 'PDF_SIGN_CERT');
         $key = self::readPem($config['key'] ?? null, $config['key_file_path'] ?? null, 'PDF_SIGN_KEY');
 
+        $chainPem = self::readPem($config['chain'] ?? null, $config['chain_file_path'] ?? null, 'PDF_SIGN_CHAIN');
+        $timestampUrl = (string) ($config['timestamp_url'] ?? '');
+
         if ($cert === null && $key === null) {
+            if ($chainPem !== null || $timestampUrl !== '') {
+                throw new RuntimeException('PDF_SIGN_CHAIN or PDF_SIGN_TIMESTAMP_URL is set but there is no certificate and private key to sign with.');
+            }
+
             return null;
         }
         if ($cert === null || $key === null) {
@@ -71,7 +99,45 @@ class PdfSigner
         $subject = openssl_x509_parse($parsedCert)['subject'] ?? [];
         $name = $subject['CN'] ?? '';
 
-        return new self($cert, $privateKey, is_array($name) ? implode(', ', $name) : $name);
+        return new self(
+            $cert,
+            $privateKey,
+            is_array($name) ? implode(', ', $name) : $name,
+            $chainPem === null ? '' : self::normalizeChain($chainPem),
+            $timestampUrl === '' ? null : self::timestamper($timestampUrl, (int) ($config['timestamp_timeout'] ?? self::DEFAULT_TIMESTAMP_TIMEOUT_SECONDS)),
+        );
+    }
+
+    /**
+     * Keeps only the certificates of a PEM bundle, each checked. Text between blocks (the "subject=" lines
+     * that openssl and CA bundles add) is dropped. A bundle with no certificate is refused.
+     */
+    private static function normalizeChain(string $pem): string
+    {
+        preg_match_all('/-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----/s', $pem, $blocks);
+        if ($blocks[0] === []) {
+            throw new RuntimeException('PDF signing chain holds no PEM X.509 certificate.');
+        }
+        foreach ($blocks[0] as $block) {
+            if (@openssl_x509_read($block) === false) {
+                throw new RuntimeException('PDF signing chain holds an invalid PEM X.509 certificate.');
+            }
+        }
+
+        return implode("\n", $blocks[0]) . "\n";
+    }
+
+    private static function timestamper(string $url, int $timeoutSeconds): Timestamper
+    {
+        $scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
+        if (!in_array($scheme, ['http', 'https'], true) || parse_url($url, PHP_URL_HOST) === null) {
+            throw new RuntimeException('PDF_SIGN_TIMESTAMP_URL must be an http(s) URL.');
+        }
+        if ($timeoutSeconds < 1) {
+            throw new RuntimeException('PDF_SIGN_TIMESTAMP_TIMEOUT must be at least 1 second.');
+        }
+
+        return app()->makeWith(Timestamper::class, ['url' => $url, 'timeoutSeconds' => $timeoutSeconds]);
     }
 
     public function sign(string $pdf): string
@@ -82,7 +148,7 @@ class PdfSigner
         $widgetId = $base['size'] + 1;
 
         $placeholderRange = '[0 ' . str_repeat('0', self::BYTE_RANGE_DIGITS) . ' ' . str_repeat('0', self::BYTE_RANGE_DIGITS) . ' ' . str_repeat('0', self::BYTE_RANGE_DIGITS) . ']';
-        $placeholderContents = str_repeat('0', self::SIGNATURE_RESERVED_BYTES * 2);
+        $placeholderContents = str_repeat('0', $this->reservedBytes() * 2);
 
         $sigDict = '<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached'
             . " /ByteRange $placeholderRange"
@@ -149,9 +215,13 @@ class PdfSigner
         $pdf = substr_replace($pdf, $range, $rangePos, strlen($placeholderRange));
 
         $signed = substr($pdf, 0, $first) . substr($pdf, $secondStart);
-        $hex = strtoupper(bin2hex($this->cms($signed)));
+        $cms = $this->cms($signed);
+        if ($this->timestamper !== null) {
+            $cms = $this->timestamper->attachTo($cms);
+        }
+        $hex = strtoupper(bin2hex($cms));
         if (strlen($hex) > strlen($placeholderContents)) {
-            throw new RuntimeException('PDF signature is larger than the ' . self::SIGNATURE_RESERVED_BYTES . ' bytes reserved for it.');
+            throw new RuntimeException('PDF signature is larger than the ' . $this->reservedBytes() . ' bytes reserved for it.');
         }
 
         return substr_replace($pdf, str_pad($hex, strlen($placeholderContents), '0'), $hexStart, strlen($placeholderContents));
@@ -164,8 +234,10 @@ class PdfSigner
     {
         $input = tempnam(sys_get_temp_dir(), 'pdfsig');
         $output = tempnam(sys_get_temp_dir(), 'pdfsig');
+        $chainFile = $this->chain === '' ? null : tempnam(sys_get_temp_dir(), 'pdfsig');
         try {
-            if ($input === false || $output === false || file_put_contents($input, $data) === false) {
+            if ($input === false || $output === false || $chainFile === false || file_put_contents($input, $data) === false
+                || ($chainFile !== null && file_put_contents($chainFile, $this->chain) === false)) {
                 throw new RuntimeException('Cannot write temporary files to sign the PDF.');
             }
             $ok = openssl_cms_sign(
@@ -176,6 +248,7 @@ class PdfSigner
                 [],
                 OPENSSL_CMS_DETACHED | OPENSSL_CMS_BINARY,
                 OPENSSL_ENCODING_DER,
+                $chainFile,
             );
             $der = $ok ? file_get_contents($output) : false;
             if ($der === false || $der === '') {
@@ -184,7 +257,7 @@ class PdfSigner
 
             return $der;
         } finally {
-            foreach ([$input, $output] as $file) {
+            foreach ([$input, $output, $chainFile] as $file) {
                 if (is_string($file) && file_exists($file)) {
                     unlink($file);
                 }

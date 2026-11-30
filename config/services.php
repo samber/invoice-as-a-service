@@ -52,6 +52,12 @@ return [
         'key' => env('PDF_SIGN_KEY'),
         'key_file_path' => env('PDF_SIGN_KEY_FILE_PATH'),
         'key_passphrase' => env('PDF_SIGN_KEY_PASSPHRASE'),
+        // Intermediate certificates (PEM bundle) embedded after the signer's, so readers can build the chain.
+        'chain' => env('PDF_SIGN_CHAIN'),
+        'chain_file_path' => env('PDF_SIGN_CHAIN_FILE_PATH'),
+        // RFC 3161 timestamp authority. Empty = no timestamp.
+        'timestamp_url' => env('PDF_SIGN_TIMESTAMP_URL'),
+        'timestamp_timeout' => env('PDF_SIGN_TIMESTAMP_TIMEOUT', 10),
     ],
 
 ];
