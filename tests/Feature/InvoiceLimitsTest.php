@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Helpers\PDF;
 use App\Helpers\Storage;
+use App\Rules\PublicHttpUrl;
 use Illuminate\Testing\TestResponse;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Event;
@@ -33,6 +34,14 @@ class InvoiceLimitsTest extends TestCase
         // The rate limiter counts in the default cache store, a shared file store otherwise
         // (config/cache.php reads CACHE_DRIVER, not the CACHE_STORE of phpunit.xml).
         config(['cache.default' => 'array']);
+        // company.logo and company.logo_url must resolve to a public address: keep the lookup offline.
+        PublicHttpUrl::resolveUsing(fn (string $host) => ['93.184.216.34']);
+    }
+
+    protected function tearDown(): void
+    {
+        PublicHttpUrl::resolveUsing(null);
+        parent::tearDown();
     }
 
     private function payload(array $override = []): array
