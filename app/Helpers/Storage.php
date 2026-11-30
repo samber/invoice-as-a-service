@@ -216,6 +216,39 @@ class Storage
         ];
     }
 
+    /**
+     * Guzzle options of the Zapier request. Every key must be a Guzzle request option: Guzzle ignores
+     * unknown keys silently. The body is multipart only, and Guzzle's `json` option would replace the
+     * multipart body, so the data travels in the multipart parts alone.
+     */
+    private function zapierRequestOptions($fileName, $strRequest): array
+    {
+        return [
+            'multipart' => [
+                [
+                    'name' => 'file',
+                    'contents' => $this->doc,
+                    'filename' => $fileName,
+                ],
+                [
+                    'name' => 'filename',
+                    'contents' => $fileName,
+                ],
+                [
+                    'name' => 'extension',
+                    'contents' => 'pdf',
+                ],
+                [
+                    'name' => 'request',
+                    'contents' => $strRequest,
+                ],
+            ],
+            'timeout' => 30,
+            // A hook URL that answers with a redirect is not followed: the target is chosen by the remote host.
+            'allow_redirects' => false,
+        ];
+    }
+
     public function uploadZapier($zapierSettings, $fileName, $request) {
         $url = $zapierSettings['zap_url'];
         $strRequest = json_encode($request);
@@ -227,37 +260,7 @@ class Storage
 
         try {
             $client = new GuzzleHttp\Client();
-            $res = $client->request('POST', $url, [
-                'multipart' => [
-                    [
-                        'name' => 'file',
-                        'contents' => $this->doc,
-                        'filename' => $fileName,
-                    ],
-                    [
-                        'name' => 'filename',
-                        'contents' => $fileName,
-                    ],
-                    [
-                        'name' => 'extension',
-                        'contents' => 'pdf',
-                    ],
-                    [
-                        'name' => 'request',
-                        'contents' => $strRequest,
-                    ],
-                ],
-              ' json' => [
-                  [
-                    'request' => $request,
-                    'file' => $this->doc,
-                    'filename' => $fileName,
-                  ],
-              ],
-              'timeout' => 30,
-              // A hook URL that answers with a redirect is not followed: the target is chosen by the remote host.
-              'allow_redirects' => false,
-            ]);
+            $res = $client->request('POST', $url, $this->zapierRequestOptions($fileName, $strRequest));
         } catch (GuzzleHttp\Exception\ResponseException $err) {
             $message = \GuzzleHttp\Psr7\Message::toString($err->getResponse());
             Log::error($message);
