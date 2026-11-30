@@ -178,7 +178,7 @@ class InvoiceController extends Controller
 
         $date = date("d M Y", $data['date']);
         $due_date = date("d M Y", $data['due_date']);
-        $paid = !array_key_exists('paid', $data) || $data['paid'] != true ? false : $data['due_date'];
+        $paid = array_key_exists('paid', $data) && $data['paid'] == true;
         $payment_link = !array_key_exists('payment_link', $data) || $data['payment_link'] == NULL ? NULL : $data['payment_link'];
         $purchase_order = !array_key_exists('purchase_order', $data) || $data['purchase_order'] == NULL ? NULL : $data['purchase_order'];
         $notes = !array_key_exists('notes', $data) || $data['notes'] == NULL ? NULL : $data['notes'];
