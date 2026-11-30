@@ -23,6 +23,8 @@ file_put_contents(getenv('CAPTURE_FILE'), json_encode([
     'fields' => $_POST,
     // PHP only parses multipart bodies of POST requests: keep the raw body of other methods (S3 PUT).
     'body' => $_SERVER['REQUEST_METHOD'] === 'POST' ? null : file_get_contents('php://input'),
+    // Same bytes, base64-encoded: the JSON line above substitutes invalid UTF-8, which would alter a binary body.
+    'body_base64' => $_SERVER['REQUEST_METHOD'] === 'POST' ? null : base64_encode(file_get_contents('php://input')),
     'files' => $files,
 // A real PDF is binary: without the flag json_encode returns false and the request is lost.
 ], JSON_INVALID_UTF8_SUBSTITUTE) . "\n", FILE_APPEND);

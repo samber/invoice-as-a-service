@@ -88,7 +88,7 @@ class StorageTest extends TestCase
         $this->assertCount(1, $requests);
         $this->assertSame('PUT', $requests[0]['method']);
         $this->assertSame('/bucket/key.pdf', $requests[0]['path']);
-        $this->assertStringContainsString(self::PDF, $requests[0]['body']);
+        $this->assertSame(self::PDF, $requests[0]['body']);
     }
 
     public function testS3ReportsRejection(): void
