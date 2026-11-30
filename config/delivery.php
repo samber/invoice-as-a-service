@@ -16,15 +16,15 @@
 
 // Unset or empty keeps the default (enabled). Any other value that is not a recognised
 // truthy word disables per-request delivery: a typo must lock the instance, not open it.
-$perRequestEnabled = env('DELIVERY_PER_REQUEST_ENABLED');
+$perRequestEnv = env('PER_REQUEST_STORAGE_ENABLED');
 
 return [
 
     // When false, `s3`, `ftp`, `webhook`, `zapier` and `email` in the request body are rejected (422)
     // and only the DELIVERY_* destinations below run.
-    'per_request_enabled' => $perRequestEnabled === null || $perRequestEnabled === ''
+    'per_request_enabled' => $perRequestEnv === null || $perRequestEnv === ''
         ? true
-        : filter_var($perRequestEnabled, FILTER_VALIDATE_BOOLEAN),
+        : filter_var($perRequestEnv, FILTER_VALIDATE_BOOLEAN),
 
     // There is no s3 block: a presigned URL is signed for one object, so it only exists per request.
 
