@@ -58,11 +58,8 @@ class Storage
                 'reason' => 'Host not allowed',
                 'message' => 'The S3 URL is not allowed.',
             ];
-        } catch (GuzzleHttp\Exception\RequestException $err) {
-            if (!$err->hasResponse()) {
-                return self::s3ConnectionFailure();
-            }
-
+        } catch (GuzzleHttp\Exception\ResponseException $err) {
+            // Guzzle 8 exposes the response only on ResponseException (4xx, 5xx, too many redirects...).
             $message = \GuzzleHttp\Psr7\Message::toString($err->getResponse());
             Log::error($message);
 
@@ -72,7 +69,7 @@ class Storage
                 'message' => explode("\r\n", $message),
             ];
         } catch (GuzzleHttp\Exception\GuzzleException $err) {
-            // Connection, DNS, TLS and timeout failures: the exception text names the URL.
+            // Failures without a response (connection, DNS, TLS, timeout...): the exception text names the URL.
             return self::s3ConnectionFailure();
         }
 
@@ -149,6 +146,9 @@ class Storage
         $url = $webhookSettings['url'];
         // Optional field: a body that sets its own url gets no env headers.
         $headers = $webhookSettings['headers'] ?? [];
+        // Env headers come from JSON ({"x-version": 2}) and Guzzle 8 rejects non-string header values
+        // that Guzzle 7 cast silently.
+        $headers = array_map(fn ($value) => is_scalar($value) ? (string) $value : $value, $headers);
         $strRequest = json_encode($request);
 
         Log::info("Uploading invoice to webhook => " . $url);
@@ -170,10 +170,8 @@ class Storage
                 'headers' => $headers,
                 'timeout' => 30,
             ]);
-        } catch (GuzzleHttp\Exception\RequestException $err) {
-            if ($err->hasResponse()) {
-                Log::error(\GuzzleHttp\Psr7\Message::toString($err->getResponse()));
-            }
+        } catch (GuzzleHttp\Exception\ResponseException $err) {
+            Log::error(\GuzzleHttp\Psr7\Message::toString($err->getResponse()));
 
             return self::webhookFailure($err);
         } catch (GuzzleHttp\Exception\TransferException $err) {
@@ -195,7 +193,7 @@ class Storage
      */
     private static function webhookFailure(\Throwable $err): array
     {
-        if ($err instanceof GuzzleHttp\Exception\RequestException && $err->hasResponse()) {
+        if ($err instanceof GuzzleHttp\Exception\ResponseException) {
             $code = $err->getResponse()->getStatusCode();
             $reason = Response::$statusTexts[$code] ?? 'Unknown Status';
 
@@ -252,19 +250,22 @@ class Storage
               ],
               'timeout' => 30,
             ]);
-        } catch (GuzzleHttp\Exception\RequestException $err) {
-            $reason = NULL;
-            $message = NULL;
-            if ($err->hasResponse()) {
-                $message = \GuzzleHttp\Psr7\Message::toString($err->getResponse());
-                Log::error($message);
-                $message = explode("\r\n", $message);
-                $reason = $err->getResponse()->getReasonPhrase();
-            }
+        } catch (GuzzleHttp\Exception\ResponseException $err) {
+            $message = \GuzzleHttp\Psr7\Message::toString($err->getResponse());
+            Log::error($message);
+
             return [
                 'uploaded' => false,
-                'reason' => $reason,
-                'message' => $message,
+                'reason' => $err->getResponse()->getReasonPhrase(),
+                'message' => explode("\r\n", $message),
+            ];
+        } catch (GuzzleHttp\Exception\TransferException $err) {
+            // No response to report. Guzzle 8 reports more failures as NetworkException instead of
+            // RequestException, so every transfer failure without a response ends up here.
+            return [
+                'uploaded' => false,
+                'reason' => NULL,
+                'message' => NULL,
             ];
         }
 
