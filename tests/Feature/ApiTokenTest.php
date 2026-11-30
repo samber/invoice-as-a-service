@@ -32,9 +32,6 @@ class ApiTokenTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        // The rate limiter counts in the default cache store, a shared file store otherwise
-        // (config/cache.php reads CACHE_DRIVER, not the CACHE_STORE of phpunit.xml).
-        config(['cache.default' => 'array']);
         Event::listen(MessageLogged::class, function (MessageLogged $event): void {
             $this->logged[] = $event->message . ' ' . json_encode($event->context);
         });
@@ -176,7 +173,6 @@ class ApiTokenTest extends TestCase
     {
         $this->setEnv(' ' . self::TOKEN . ' ');
         $this->refreshApplication();
-        config(['cache.default' => 'array']);
 
         $this->assertUnauthorized($this->generate());
         $this->assertGenerated($this->generate('Bearer ' . self::TOKEN));
@@ -186,7 +182,6 @@ class ApiTokenTest extends TestCase
     {
         $this->setEnv(null);
         $this->refreshApplication();
-        config(['cache.default' => 'array']);
 
         $this->assertNull(config('services.api.token'));
         $this->assertGenerated($this->generate());

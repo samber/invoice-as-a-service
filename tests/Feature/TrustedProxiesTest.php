@@ -50,9 +50,6 @@ class TrustedProxiesTest extends TestCase
         TrustProxies::flushState();
         $this->setTrustedProxies($value);
         $this->refreshApplication();
-        // The rate limiter counts in the default cache store, a shared file store otherwise
-        // (config/cache.php reads CACHE_DRIVER, not the CACHE_STORE of phpunit.xml).
-        config(['cache.default' => 'array']);
         Route::middleware('api')->get(self::PROBE, fn (Request $request) => $request->ip());
     }
 
