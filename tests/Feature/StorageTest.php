@@ -233,19 +233,19 @@ class StorageTest extends TestCase
         $this->assertSame("status {$status}", end($result['message']));
     }
 
-    public function testZapierFollowsARedirectToAnError(): void
+    public function testZapierDoesNotFollowARedirectToAnError(): void
     {
         $result = (new Storage(self::PDF))->uploadZapier(['zap_url' => self::$baseUrl . '/redirect-to-leak'], 'invoice.pdf', ['id' => 'INV-1']);
 
         $this->assertFalse($result['uploaded']);
-        $this->assertSame('Internal Server Error', $result['reason']);
+        $this->assertSame('Found', $result['reason']);
     }
 
-    public function testZapierRedirectWithoutLocationIsNotAnError(): void
+    public function testZapierRedirectWithoutLocationIsAFailedDelivery(): void
     {
         $result = (new Storage(self::PDF))->uploadZapier(['zap_url' => self::$baseUrl . '/redirect-no-location'], 'invoice.pdf', ['id' => 'INV-1']);
 
-        $this->assertTrue($result['uploaded']);
+        $this->assertFalse($result['uploaded']);
     }
 
     public function testZapierConnectionFailureHasNoReasonAndNoMessage(): void

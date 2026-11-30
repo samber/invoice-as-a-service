@@ -243,6 +243,8 @@ The response is JSON, like other destinations. On success it is `{"webhook": {"u
 | **zap_url**  | string |   yes    | URL of Zapier Hook                              | "https://hooks.zapier.com/hooks/catch/xxxxxxx/yyyyyy" |
 | **filename** | string |    no    | Filename that will be provided into Zapier Hook | "invoice-42.pdf"                                      |
 
+Redirects are not followed: a 3xx answer from the hook is a failed delivery, reported as `{"zapier": {"uploaded": false, "reason": "Found", "message": "HTTP 302 Found"}}` without the `Location` header.
+
 ### Email
 
 The PDF is attached to an email sent through the server's SMTP account. SMTP credentials are never part of the request: the operator sets them with the `MAIL_*` environment variables (see `.env.dist`). Subject and body are fixed server side and translated according to `lang`. `Reply-To` is `company.email` when set.
