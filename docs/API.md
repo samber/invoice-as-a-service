@@ -118,7 +118,7 @@ curl "https://invoice-as-a-service.cleverapps.io/api/invoice/generate" \
 | **date**           | integer |   yes    | Timestamp of invoice creation date                                                                                                         | 1520852472                                            |
 | **due_date**       | integer |   yes    | Timestamp of invoice due date                                                                                                              | 1521457272                                            |
 | **paid**           | boolean |    no    | Adding a "paid" image (default: false)                                                                                                     | false                                                 |
-| **payment_link**   | string  |    no    | Payment link: an `https` URL with a resolvable ASCII host (punycode for IDN), no credentials, up to 2048 characters              | "https://<span></span>apple.com/user/invoices/42/pay" |
+| **payment_link**   | string  |    no    | Payment link: an `https` URL with a resolvable ASCII host (punycode for IDN), no credentials, up to 2048 characters                        | "https://<span></span>apple.com/user/invoices/42/pay" |
 | **purchase_order** | string  |    no    | Customer purchase order reference, shown in the invoice header                                                                             | "PO-2018-0042"                                        |
 | **decimals**       | integer |    no    | Number decimals for prices, 0 to 10 (default: 2)                                                                                           | 2                                                     |
 | **number_format**  | string  |    no    | How numbers are printed, as an example of 1234.56 (default: `INVOICE_NUMBER_FORMAT`, else "1,234.56"). See [Number format](#number-format) | "1.234,56"                                            |
@@ -232,13 +232,13 @@ Limits. A value that breaks one returns HTTP 422 with the error under the key of
 | Field        | Type    | Limit                                                                                                     |
 | ------------ | ------- | --------------------------------------------------------------------------------------------------------- |
 | **ftp**      | object  | Must be an object.                                                                                        |
-| **host**     | string  | 1 to 253 characters (DNS name limit). No whitespace and no control character (NUL to space, DEL).        |
+| **host**     | string  | 1 to 253 characters (DNS name limit). No whitespace and no control character (NUL to space, DEL).         |
 | **port**     | integer | 1 to 65535. A numeric string such as `"21"` is accepted.                                                  |
 | **ssl**      | boolean | `true`, `false`, `1`, `0`, `"1"` or `"0"`. Text such as `"yes"` or `"false"` is refused.                  |
 | **passive**  | boolean | Same values as `ssl`.                                                                                     |
 | **username** | string  | 1 to 255 characters. No control character (NUL to US, DEL). Spaces are allowed.                           |
 | **password** | string  | 1 to 1024 characters. No NUL, CR or LF: FTP is line based, so a line break would inject a second command. |
-| **path**     | string  | 1 to 4096 characters (`PATH_MAX`). No control character (NUL to US, DEL). Spaces are allowed.            |
+| **path**     | string  | 1 to 4096 characters (`PATH_MAX`). No control character (NUL to US, DEL). Spaces are allowed.             |
 
 Other keys inside `ftp` are ignored. The same limits apply to the values set with the `DELIVERY_FTP_*` variables: they are checked after the merge with the request, so a request that uses an invalid environment value fails with HTTP 422 instead of reaching the FTP server.
 
