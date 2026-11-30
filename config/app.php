@@ -52,7 +52,7 @@ return [
     |
     */
 
-    'url' => getenv('APP_ENDPOINT', 'http://localhost'),
+    'url' => env('APP_ENDPOINT', 'http://localhost'),
 
     /*
     |--------------------------------------------------------------------------
