@@ -219,8 +219,9 @@ class Storage
     public function uploadZapier($zapierSettings, $fileName, $request) {
         $url = $zapierSettings['zap_url'];
         $strRequest = json_encode($request);
+        // A name that sanitizes to nothing keeps the default one.
         if (isset($zapierSettings['filename']))
-            $fileName = $zapierSettings['filename'];
+            $fileName = FileName::sanitize($zapierSettings['filename'], $fileName);
 
         Log::info("Uploading invoice to Zapier => " . $url);
 
