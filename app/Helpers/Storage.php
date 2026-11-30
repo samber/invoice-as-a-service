@@ -23,6 +23,9 @@ class Storage
     private const HTTP_REDIRECT_MIN = 300;
     private const HTTP_REDIRECT_MAX = 399;
 
+    // Content type of the S3 object.
+    private const S3_CONTENT_TYPE = 'application/pdf';
+
     private $doc;
 
     public function __construct($doc)
@@ -45,12 +48,10 @@ class Storage
             // The cURL handler is required: the pinning is a cURL option, which other handlers ignore.
             $client = new GuzzleHttp\Client(['handler' => HandlerStack::create(new CurlHandler())]);
             $res = $client->request('PUT', $presigned_url, [
-                'multipart' => [
-                    [
-                        'name' => 'file',
-                        'contents' => $this->doc,
-                    ],
-                ],
+                // S3 stores the request body as the object, so it is sent raw. A URL presigned with
+                // another content type is rejected by S3 (signature mismatch).
+                'headers' => ['Content-Type' => self::S3_CONTENT_TYPE],
+                'body' => $this->doc,
                 'timeout' => config('services.s3.timeout'),
                 // A redirect target would be neither checked nor pinned.
                 'allow_redirects' => false,

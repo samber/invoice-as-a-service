@@ -209,6 +209,8 @@ The `presigned_url` host must resolve, and every address it resolves to must be 
 
 At upload time the host is resolved and checked again, and the connection goes only to the addresses that passed the check. The host name is still used for TLS and the `Host` header. When that check fails, the call returns HTTP 201 with `{"s3": {"uploaded": false, "reason": "Host not allowed", "message": "The S3 URL is not allowed."}}`.
 
+The PDF is sent as the raw body of a `PUT` request with `Content-Type: application/pdf`, so the stored object is the PDF file itself. If the presigned URL was signed for a different content type (a `ContentType` other than `application/pdf` in the signing parameters), S3 rejects the upload with a signature mismatch (HTTP 403) and the delivery fails. Sign the URL for `application/pdf` or without a content type.
+
 Redirects are not followed. A 3xx answer is a failed upload: `{"s3": {"uploaded": false, "reason": "Temporary Redirect", "message": "HTTP 307 Temporary Redirect"}}`. The `Location` header is not returned. S3 can answer 307 for a short time after a bucket is created; retry later or presign the URL against the bucket's regional endpoint.
 
 When S3 cannot be reached (connection refused, DNS or TLS failure, timeout), `reason` is `Connection failed` and `message` is `The S3 URL could not be reached.`. When S3 answers with a 4xx or 5xx status, `reason` is the reason phrase of the answer and `message` holds the lines of the answer.
