@@ -2,12 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Helpers\PublicHost;
 use App\Helpers\Storage;
 use App\Logging\RedactSensitiveData;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Support\Facades\Log;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger as Monolog;
+use Tests\Support\FakeHostResolver;
 use Tests\Support\LocalServers;
 use Tests\TestCase;
 
@@ -47,6 +49,8 @@ class LogRedactionTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // The S3 upload refuses non-public hosts: trust the loopback stand-in, and nothing else.
+        $this->app->instance(PublicHost::class, new PublicHost(new FakeHostResolver(), ['127.0.0.1']));
         file_put_contents(self::$captureFile, '');
         $this->logFile = self::$workDir . '/' . uniqid('app-', true) . '.log';
         // Files are created lazily by the single handler, so the path can be set after boot.
@@ -156,10 +160,15 @@ class LogRedactionTest extends TestCase
 
     public function testUncaughtConnectExceptionReportedByTheFrameworkIsRedacted(): void
     {
-        // Nothing listens on port 1: Guzzle's ConnectException is not caught by Storage and reaches the exception handler.
+        // Nothing listens on port 1. Storage::uploadS3 catches its own ConnectException, so this one
+        // comes from a direct Guzzle call: any HTTP client error that reaches the framework's handler.
         $url = 'http://127.0.0.1:1/bucket/INV-1.pdf?' . self::SIGNED_QUERY;
+
+        $this->assertFalse((new Storage('%PDF-1.4'))->uploadS3($url)['uploaded']);
+        $this->assertNoSecretIn($this->logContents());
+
         try {
-            (new Storage('%PDF-1.4'))->uploadS3($url);
+            (new \GuzzleHttp\Client())->request('PUT', $url, ['body' => '%PDF-1.4']);
             $this->fail('A connection error was expected');
         } catch (\GuzzleHttp\Exception\ConnectException $e) {
             $this->assertStringContainsString('5d672d79c15b13162d9279b0855cfba6', $e->getMessage(), 'the raw exception does carry the secret');

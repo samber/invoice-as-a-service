@@ -16,6 +16,7 @@ use App\Helpers\NumberFormat;
 use App\Rules\HttpsUrl;
 use App\Rules\NumberFormatExample;
 use App\Rules\OtherField;
+use App\Rules\PublicUrl;
 use App\Rules\Base64Image;
 
 class InvoiceController extends Controller
@@ -107,8 +108,9 @@ class InvoiceController extends Controller
             'email.bcc.*' => 'email|max:255',
             'email.template' => 'nullable|string|in:default',
 
-            // upload pdf into aws-s3 - optional
-            's3.presigned_url' => 'nullable|string|max:4096|active_url',
+            // upload pdf into aws-s3 - optional. The URL only ever comes from the request body (there
+            // is no instance-wide S3 destination), so its host must resolve to public addresses.
+            's3.presigned_url' => ['bail', 'nullable', 'string', 'max:4096', 'active_url', new PublicUrl()],
 
             // upload pdf into ftp - optional
             'ftp.host' => 'nullable|string',

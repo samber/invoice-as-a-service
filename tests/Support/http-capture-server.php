@@ -55,6 +55,21 @@ if ($path === '/redirect-no-location') {
     return;
 }
 
+// /redirect/<code> answers <code> towards /redirect-target, so a followed redirect shows up as a
+// second captured request.
+if (preg_match('#^/redirect/(3\d{2})$#', $path, $m)) {
+    header('Location: /redirect-target', true, (int) $m[1]);
+    echo 'SECRET-BODY-MARKER';
+    return;
+}
+
+// /sleep/<seconds> answers 200 after a delay, to trigger client timeouts.
+if (preg_match('#^/sleep/(\d+)$#', $path, $m)) {
+    sleep((int) $m[1]);
+    echo 'slept';
+    return;
+}
+
 $status = preg_match('#^/status/(\d{3})$#', parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH), $m) ? (int) $m[1] : 200;
 http_response_code($status);
 echo "status {$status}";

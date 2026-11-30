@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Helpers\PublicHost;
 use App\Helpers\Storage;
+use Tests\Support\FakeHostResolver;
 use Tests\Support\LocalServers;
 use Tests\TestCase;
 
@@ -43,6 +45,8 @@ class StorageTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // The S3 upload refuses non-public hosts: trust the loopback stand-in, and nothing else.
+        $this->app->instance(PublicHost::class, new PublicHost(new FakeHostResolver(), ['127.0.0.1']));
         file_put_contents(self::$captureFile, '');
         foreach (glob(self::$ftpDir . '/*') as $file) {
             unlink($file);

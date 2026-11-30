@@ -4,6 +4,8 @@ namespace App\Helpers;
 
 use Log;
 use GuzzleHttp;
+use GuzzleHttp\Handler\CurlHandler;
+use GuzzleHttp\HandlerStack;
 
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
@@ -24,12 +26,20 @@ class Storage
         $this->doc = $doc;
     }
 
+    /**
+     * PUTs the PDF to a presigned URL. The URL always comes from the API caller (there is no
+     * instance-wide S3 destination), so its host must resolve to public addresses and the
+     * connection is pinned to the addresses that were checked. Redirects are not followed.
+     */
     public function uploadS3($presigned_url)
     {
         Log::info("Uploading invoice to S3 => " . $presigned_url);
 
         try {
-            $client = new GuzzleHttp\Client();
+            $pinning = app(PublicHost::class)->curlOptionsFor($presigned_url);
+
+            // The cURL handler is required: the pinning is a cURL option, which other handlers ignore.
+            $client = new GuzzleHttp\Client(['handler' => HandlerStack::create(new CurlHandler())]);
             $res = $client->request('PUT', $presigned_url, [
                 'multipart' => [
                     [
@@ -38,26 +48,58 @@ class Storage
                     ],
                 ],
                 'timeout' => config('services.s3.timeout'),
+                // A redirect target would be neither checked nor pinned.
+                'allow_redirects' => false,
+                'curl' => $pinning,
             ]);
+        } catch (HostNotAllowed $err) {
+            return [
+                'uploaded' => false,
+                'reason' => 'Host not allowed',
+                'message' => 'The S3 URL is not allowed.',
+            ];
         } catch (GuzzleHttp\Exception\RequestException $err) {
-            $reason = NULL;
-            $message = NULL;
-            if ($err->hasResponse()) {
-                $message = \GuzzleHttp\Psr7\Message::toString($err->getResponse());
-                Log::error($message);
-                $message = explode("\r\n", $message);
-                $reason = $err->getResponse()->getReasonPhrase();
+            if (!$err->hasResponse()) {
+                return self::s3ConnectionFailure();
             }
+
+            $message = \GuzzleHttp\Psr7\Message::toString($err->getResponse());
+            Log::error($message);
+
+            return [
+                'uploaded' => false,
+                'reason' => $err->getResponse()->getReasonPhrase(),
+                'message' => explode("\r\n", $message),
+            ];
+        } catch (GuzzleHttp\Exception\GuzzleException $err) {
+            // Connection, DNS, TLS and timeout failures: the exception text names the URL.
+            return self::s3ConnectionFailure();
+        }
+
+        $code = $res->getStatusCode();
+        if ($code >= 300 && $code < 400) {
+            // Neither the Location header nor the body is returned.
+            $reason = Response::$statusTexts[$code] ?? 'Unknown Status';
+
             return [
                 'uploaded' => false,
                 'reason' => $reason,
-                'message' => $message,
+                'message' => "HTTP {$code} {$reason}",
             ];
         }
 
         return [
             'uploaded' => true,
             'path' => preg_replace('/\?.*/', '', $presigned_url),
+        ];
+    }
+
+    private static function s3ConnectionFailure(): array
+    {
+        return [
+            'uploaded' => false,
+            'reason' => 'Connection failed',
+            'message' => 'The S3 URL could not be reached.',
         ];
     }
 
