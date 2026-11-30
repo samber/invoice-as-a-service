@@ -23,6 +23,10 @@ class PDF
     // sockets, so it does not bound the deliveries that run after the render.
     public const RENDER_TIME_LIMIT_SECONDS = 180;
 
+    // Local images the template may embed (the paid stamp). Dompdf reads local files only below its
+    // chroot (plus its own package directory), so this keeps every other local path unreadable.
+    public const LOCAL_ASSET_DIRECTORIES = ['img'];
+
     public $id;
     public $currency;
     public $lang;
@@ -77,6 +81,7 @@ class PDF
 
         $options = new Options();
         $options->set('isRemoteEnabled', true);
+        $options->setChroot(array_map('public_path', self::LOCAL_ASSET_DIRECTORIES));
         $pdf = new Dompdf($options);
 
         $context = stream_context_create([
