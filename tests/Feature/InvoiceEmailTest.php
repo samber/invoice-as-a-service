@@ -212,7 +212,7 @@ class InvoiceEmailTest extends TestCase
         Mail::shouldReceive('send')->once()->andThrow(new \RuntimeException('Connection refused'));
 
         $this->postJson('/api/invoice/generate', $this->payload(['email' => ['to' => 'john@customer.test']]))
-            ->assertStatus(201)
+            ->assertStatus(502)
             ->assertJsonPath('email.sent', false)
             ->assertJsonPath('email.message', 'Connection refused');
     }

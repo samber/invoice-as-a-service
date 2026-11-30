@@ -127,7 +127,7 @@ class WebhookHardeningTest extends TestCase
         // Port 1 is closed: the request is accepted, then delivery fails and is reported as such.
         $response = $this->postJson('/api/invoice/generate', $this->payload(['webhook' => ['url' => $url]]));
 
-        $response->assertStatus(201)->assertJsonPath('webhook.uploaded', false);
+        $response->assertStatus(502)->assertJsonPath('webhook.uploaded', false);
     }
 
     public static function acceptedSchemeProvider(): array
@@ -228,7 +228,7 @@ class WebhookHardeningTest extends TestCase
 
         $response = $this->postJson('/api/invoice/generate', $this->payload());
 
-        $response->assertStatus(201)
+        $response->assertStatus(502)
             ->assertJsonPath('webhook.uploaded', false)
             ->assertJsonPath('webhook.reason', $phrase)
             ->assertJsonPath('webhook.message', "HTTP {$status} {$phrase}");
@@ -253,7 +253,7 @@ class WebhookHardeningTest extends TestCase
 
         $response = $this->postJson('/api/invoice/generate', $this->payload());
 
-        $response->assertStatus(201)->assertJsonPath('webhook.message', 'HTTP 500 Internal Server Error');
+        $response->assertStatus(502)->assertJsonPath('webhook.message', 'HTTP 500 Internal Server Error');
         $this->assertNoRemoteTextIn($response->getContent());
     }
 
@@ -263,7 +263,7 @@ class WebhookHardeningTest extends TestCase
 
         $response = $this->postJson('/api/invoice/generate', $this->payload());
 
-        $response->assertStatus(201)->assertJsonPath('webhook.uploaded', false);
+        $response->assertStatus(502)->assertJsonPath('webhook.uploaded', false);
         $this->assertNoRemoteTextIn($response->getContent());
         // The exception text names the final URL: the message is the generic status text.
         $this->assertStringNotContainsString('redirect-loop', (string) $response->json('webhook.message'));
@@ -304,7 +304,7 @@ class WebhookHardeningTest extends TestCase
 
         $response = $this->postJson('/api/invoice/generate', $this->payload());
 
-        $response->assertStatus(201)->assertJsonPath('webhook.uploaded', false);
+        $response->assertStatus(502)->assertJsonPath('webhook.uploaded', false);
         $message = (string) $response->json('webhook.message');
         $reason = (string) $response->json('webhook.reason');
         $this->assertNotSame('', $message);

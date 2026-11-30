@@ -88,7 +88,7 @@ class InvoiceUploadTest extends TestCase
         ]]);
 
         $this->postJson('/api/invoice/generate', $payload)
-            ->assertStatus(201)
+            ->assertStatus(502)
             ->assertJsonPath('ftp.uploaded', false);
         $this->assertSame([], glob(self::$ftpDir . '/*'));
     }

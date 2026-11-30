@@ -207,7 +207,7 @@ curl "https://invoice-as-a-service.cleverapps.io/api/invoice/generate" \
 
 The `presigned_url` host must resolve, and every address it resolves to must be public. A host that is, or resolves to, a loopback, private, link-local (including the cloud metadata address `169.254.169.254`), carrier-grade NAT, multicast, reserved or documentation address returns HTTP 422 with the error under `s3.presigned_url`. The same applies to IPv6 forms that embed such an IPv4 address (`::ffff:127.0.0.1`), to `localhost` and its subdomains, and to numeric host spellings such as `2130706433` or `0x7f.1`. There is no instance-wide S3 destination (see [Instance-wide delivery settings](#instance-wide-delivery-settings)), so this rule applies to every S3 upload.
 
-At upload time the host is resolved and checked again, and the connection goes only to the addresses that passed the check. The host name is still used for TLS and the `Host` header. When that check fails, the call returns HTTP 201 with `{"s3": {"uploaded": false, "reason": "Host not allowed", "message": "The S3 URL is not allowed."}}`.
+At upload time the host is resolved and checked again, and the connection goes only to the addresses that passed the check. The host name is still used for TLS and the `Host` header. When that check fails, the call returns HTTP 502 with `{"s3": {"uploaded": false, "reason": "Host not allowed", "message": "The S3 URL is not allowed."}}`.
 
 The PDF is sent as the raw body of a `PUT` request with `Content-Type: application/pdf`, so the stored object is the PDF file itself. If the presigned URL was signed for a different content type (a `ContentType` other than `application/pdf` in the signing parameters), S3 rejects the upload with a signature mismatch (HTTP 403) and the delivery fails. Sign the URL for `application/pdf` or without a content type.
 
@@ -251,7 +251,7 @@ Other keys inside `ftp` are ignored. The same limits apply to the values set wit
 
 A `url` sent in the request body must use the `https` scheme (the scheme is not case sensitive) and its host must resolve. Any other value, such as `http://`, `ftp://`, `file://`, `javascript:` or a URL without scheme, returns HTTP 422 with the error under `webhook.url`. A `url` set by the operator with `DELIVERY_WEBHOOK_URL` is not restricted to `https`: `http://internal-host/hook` is accepted. A request that sends `"url": null` or `"url": ""` sends no URL, so the operator's URL applies.
 
-The response is JSON, like other destinations. On success it is `{"webhook": {"uploaded": true, "path": "<url>", "method": "POST"}}`. When the remote server answers with an HTTP error status, the call returns HTTP 201 with `{"webhook": {"uploaded": false, "reason": "Bad Gateway", "message": "HTTP 502 Bad Gateway"}}`: the status code and its standard reason phrase, nothing else. The body and headers of the remote answer are never returned. When the remote server cannot be reached, `reason` is `Connection failed` and `message` is `The webhook could not be reached.`.
+The response is JSON, like other destinations. On success it is `{"webhook": {"uploaded": true, "path": "<url>", "method": "POST"}}`. When the remote server answers with an HTTP error status, the call returns HTTP 502 with `{"webhook": {"uploaded": false, "reason": "Bad Gateway", "message": "HTTP 502 Bad Gateway"}}`: the status code and its standard reason phrase, nothing else. The body and headers of the remote answer are never returned. When the remote server cannot be reached, `reason` is `Connection failed` and `message` is `The webhook could not be reached.`.
 
 ### Zapier upload
 
@@ -273,7 +273,7 @@ The PDF is attached to an email sent through the server's SMTP account. SMTP cre
 | **bcc**      | array  |    no    | Up to 10 blind copy recipients                     | ["archive@apple.com"]    |
 | **template** | string |    no    | Email template name (default: "default")           | "default"                |
 
-The response is JSON, like other destinations: `{"email": {"sent": true, "message": null, "recipients": [...]}}`. A mail failure returns `sent: false` and the error `message`, with HTTP 201.
+The response is JSON, like other destinations: `{"email": {"sent": true, "message": null, "recipients": [...]}}`. A mail failure returns `sent: false` and the error `message`, with HTTP 502.
 
 ### Instance-wide delivery settings
 
@@ -324,6 +324,19 @@ What a request cannot do: it can add a destination or replace one, but it can ne
 - A request that sets a destination field replaces the whole environment destination of that channel. When the environment configures that channel, the request must then send the key field (`ftp.host`, `webhook.url`, `zapier.zap_url`, `email.to`), or it returns HTTP 422 under that field: `{"email": {"bcc": []}}` alone fails instead of mailing nobody.
 - A request that keeps the environment FTP server cannot send `"ssl": false` when `DELIVERY_FTP_SSL` is true (HTTP 422 under `ftp.ssl`): the environment login would travel in clear. A request with its own FTP destination may turn TLS off.
 - With `PER_REQUEST_STORAGE_ENABLED=false`, a destination holding any field that is not `null`, even `[]`, `false` or `0`, returns HTTP 422 under `delivery`.
+
+## Response status
+
+| Status | Meaning                                                                                                                                      |
+| ------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| 201    | The invoice was generated and, when delivery channels ran, every one of them succeeded. No channel: the body is the PDF (`application/pdf`). |
+| 502    | The invoice was generated but at least one delivery channel that ran failed (`uploaded: false` or `sent: false`).                            |
+| 422    | Validation error. Nothing is generated or delivered.                                                                                         |
+
+- With at least one delivery channel (in the request body or configured by the operator), the body is JSON with one entry per channel that ran, and the PDF itself is not returned. Success and failure return the same body shape; only the status differs.
+- With a 502, read the per-channel results to see which channel failed and which succeeded. A channel result with neither `uploaded: true` nor `sent: true` counts as a failure.
+- Delivery is not transactional. After a partial failure (for example S3 succeeded and FTP failed) the channels that succeeded keep the file. Retrying the whole request sends the file again to those channels, which can create duplicate deliveries: retry with only the failed channels in the body, or deduplicate on the receiving side.
+- Clients that treated 201 as "invoice generated" must also handle 502: the invoice was generated, but not delivered everywhere.
 
 ## Limits
 
