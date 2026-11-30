@@ -420,7 +420,7 @@ class DeliveryConfigTest extends TestCase
         $this->envFtp();
 
         $this->postJson('/api/invoice/generate', $this->payload(['ftp' => ['password' => 'wrong']]))
-            ->assertStatus(201)
+            ->assertStatus(502)
             ->assertJsonPath('ftp.uploaded', false);
 
         $this->assertSame([], glob(self::$ftpDir . '/*'));

@@ -234,7 +234,7 @@ class InvoiceGenerateTest extends TestCase
         ]]);
 
         $this->postJson('/api/invoice/generate', $payload)
-            ->assertStatus(201)
+            ->assertStatus(502)
             ->assertJsonPath('ftp.uploaded', false)
             ->assertJsonPath('ftp.path', null);
     }

@@ -155,7 +155,7 @@ class S3HardeningTest extends TestCase
 
         $response = $this->postJson('/api/invoice/generate', $this->payload(['s3' => ['presigned_url' => 'http://bucket.test:' . self::$port . '/bucket/key.pdf']]));
 
-        $response->assertStatus(201)
+        $response->assertStatus(502)
             ->assertJsonPath('s3.uploaded', false)
             ->assertJsonPath('s3.reason', 'Host not allowed')
             ->assertJsonPath('s3.message', 'The S3 URL is not allowed.');
@@ -215,7 +215,7 @@ class S3HardeningTest extends TestCase
 
         $response = $this->postJson('/api/invoice/generate', $this->payload(['s3' => ['presigned_url' => 'http://bucket.test:1/key.pdf?X-Amz-Signature=secret']]));
 
-        $response->assertStatus(201)
+        $response->assertStatus(502)
             ->assertJsonPath('s3.uploaded', false)
             ->assertJsonPath('s3.reason', 'Connection failed')
             ->assertJsonPath('s3.message', 'The S3 URL could not be reached.');

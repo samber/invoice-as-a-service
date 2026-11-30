@@ -48,6 +48,10 @@ class InvoiceController extends Controller
     // File name part used when an invoice id has no character left to build one from (id "...", "///").
     private const FALLBACK_FILE_ID = 'unnamed';
 
+    // Status of a request where at least one requested delivery channel failed. The body still lists
+    // every channel result, so the caller can tell which channel failed and which succeeded.
+    private const DELIVERY_FAILED_STATUS = 502;
+
     public function generate(Request $request)
     {
         // Webhook and Zapier receive the request as the caller sent it: the instance-wide delivery
@@ -271,8 +275,24 @@ class InvoiceController extends Controller
 		if (!count($response)) {
             return response($doc, 201)->header('Content-Type', 'application/pdf');
         } else {
-			return response($response, 201);
+			return response($response, $this->deliveryFailed($response) ? self::DELIVERY_FAILED_STATUS : 201);
 		}
+    }
+
+    /**
+     * True unless every channel result reports success. Storage results carry `uploaded`, the email
+     * result carries `sent`; a result with neither key (or a non-true value) counts as a failure,
+     * so a channel can never be reported as delivered by omission.
+     */
+    private function deliveryFailed(array $response): bool
+    {
+        foreach ($response as $result) {
+            if (($result['uploaded'] ?? $result['sent'] ?? false) !== true) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
