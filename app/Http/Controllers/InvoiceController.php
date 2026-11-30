@@ -33,6 +33,11 @@ class InvoiceController extends Controller
         // settings merged below hold credentials (FTP password...) that must not leave the server.
         $requestData = $request->all();
 
+        // Before the switch check, so a malformed channel gets the same error in both modes.
+        if ($shapeErrors = Delivery::nonObjectChannelErrors($requestData)) {
+            return response()->json($shapeErrors, 422);
+        }
+
         if (!Delivery::perRequestEnabled() && ($channels = Delivery::channelsInBody($requestData))) {
             return response()->json([
                 'delivery' => ['Delivery settings in the request body are disabled on this instance: ' . implode(', ', $channels)],
@@ -40,6 +45,10 @@ class InvoiceController extends Controller
         }
 
         $data = Delivery::withDefaults($requestData);
+
+        if ($envErrors = Delivery::envDeliveryErrors($requestData, $data)) {
+            return response()->json($envErrors, 422);
+        }
 
         // A webhook URL that the request body itself carries must be https. A null counts as absent
         // (Delivery::withDefaults drops it), so the URL then comes from DELIVERY_WEBHOOK_URL, which the

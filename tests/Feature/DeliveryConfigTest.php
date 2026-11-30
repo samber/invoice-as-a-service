@@ -178,13 +178,13 @@ class DeliveryConfigTest extends TestCase
     }
 
     #[DataProvider('bodyChannelProvider')]
-    public function testDisabledSwitchRejectsEveryChannelInBody(array $channel): void
+    public function testDisabledSwitchRejectsEveryChannelInBody(array $channel, string $errorKey = 'delivery'): void
     {
         config(['delivery.per_request_enabled' => false]);
 
         $this->postJson('/api/invoice/generate', $this->payload($channel))
             ->assertStatus(422)
-            ->assertJsonStructure(['delivery']);
+            ->assertJsonStructure([$errorKey]);
     }
 
     public static function bodyChannelProvider(): array
@@ -195,7 +195,8 @@ class DeliveryConfigTest extends TestCase
             'webhook' => [['webhook' => ['url' => 'https://hook.example.com']]],
             'zapier' => [['zapier' => ['zap_url' => 'https://hooks.zapier.com/hooks/catch/1/2']]],
             'email' => [['email' => ['to' => 'a@b.test']]],
-            'non-array value' => [['ftp' => 'ftp.example.com']],
+            // Rejected as malformed before the switch is checked.
+            'non-array value' => [['ftp' => 'ftp.example.com'], 'ftp'],
         ];
     }
 
@@ -305,8 +306,8 @@ class DeliveryConfigTest extends TestCase
         config(['delivery.email' => ['to' => 'ops@instance.test']]);
 
         $this->postJson('/api/invoice/generate', $this->payload(['email' => ['cc' => ['mine@customer.test']]]))
-            ->assertStatus(201)
-            ->assertHeader('Content-Type', 'application/pdf');
+            ->assertStatus(422)
+            ->assertJsonStructure(['email.to']);
 
         Mail::assertNothingSent();
     }
@@ -327,8 +328,8 @@ class DeliveryConfigTest extends TestCase
         $this->envFtp();
 
         $this->postJson('/api/invoice/generate', $this->payload(['ftp' => ['path' => self::$ftpDir . '/elsewhere']]))
-            ->assertStatus(201)
-            ->assertHeader('Content-Type', 'application/pdf');
+            ->assertStatus(422)
+            ->assertJsonStructure(['ftp.host']);
 
         $this->assertSame([], glob(self::$ftpDir . '/*'));
     }

@@ -289,16 +289,24 @@ How settings combine:
   - FTP: `host`, `port` or `path`. A request with only `ftp.host` returns HTTP 422 because `username`, `password` and `path` are missing.
   - Webhook: `url`. The environment `headers` are not sent.
   - Zapier: `zap_url`.
-  - Email: `to`, `cc` or `bcc`. The environment recipients get nothing, and a request without `to` sends no email.
+  - Email: `to`, `cc` or `bcc`. The environment recipients get nothing. A request without `to` sends no email; when `DELIVERY_EMAIL_TO` is set, it returns HTTP 422 instead (see below).
 - Other request fields win over the environment value of the same field, and the other environment fields still apply: a request that sends only `ftp.password` reuses the instance host, port, username and path, and a request that sends only `webhook.headers` reuses the instance URL.
 - A list or object field (`email.cc`, `webhook.headers`) is replaced as a whole, never appended.
-- A `null` field in the request counts as absent. `false` and `0` are real values: `"port": 0` is a destination field.
+- A `null` field in the request counts as absent, and so does an empty string (`""`). An empty list or object (`[]`, `{}`) counts as absent too, except in a destination field: `"webhook": {"headers": {}}` keeps the environment headers, while `"email": {"bcc": []}` sets a destination. `false` and `0` are real values: `"port": 0` is a destination field.
 - Blank environment variables count as unset.
 - Merged settings go through the same validation as a request body, so an invalid environment value returns HTTP 422.
 - There is no S3 variable: a presigned URL is signed for a single object, so it only makes sense per request.
 - With an environment destination configured, every invoice is delivered to it, except when the request sets its own destination for that channel.
 - Environment FTP login, webhook headers and email recipients are only used with the environment destination of the same channel.
 - The `request` field that Webhook and Zapier receive is the request body as the caller sent it, without the instance settings.
+
+What a request cannot do: it can add a destination or replace one, but it can never skip an environment destination and still succeed.
+
+- A destination value (`s3`, `ftp`, `webhook`, `zapier`, `email`) that is not an object or `null` (`false`, `0`, `true`, `"x"`, `["a@example.com"]`) returns HTTP 422 with the error `The <destination> field must be an object.`, whether `PER_REQUEST_STORAGE_ENABLED` is on or off. `null`, `{}` and `[]` count as absent.
+- Empty values of fields that are not destination fields do not erase environment values (see above).
+- A request that sets a destination field replaces the whole environment destination of that channel. When the environment configures that channel, the request must then send the key field (`ftp.host`, `webhook.url`, `zapier.zap_url`, `email.to`), or it returns HTTP 422 under that field: `{"email": {"bcc": []}}` alone fails instead of mailing nobody.
+- A request that keeps the environment FTP server cannot send `"ssl": false` when `DELIVERY_FTP_SSL` is true (HTTP 422 under `ftp.ssl`): the environment login would travel in clear. A request with its own FTP destination may turn TLS off.
+- With `PER_REQUEST_STORAGE_ENABLED=false`, a destination holding any field that is not `null`, even `[]`, `false` or `0`, returns HTTP 422 under `delivery`.
 
 ## Limits
 

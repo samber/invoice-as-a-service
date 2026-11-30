@@ -158,4 +158,152 @@ class DeliveryTest extends TestCase
         $this->assertSame([], Delivery::channelsInBody(['s3' => ['presigned_url' => null], 'ftp' => [], 'email' => null]));
         $this->assertSame(['ftp', 'email'], Delivery::channelsInBody(['ftp' => ['host' => 'h'], 'email' => ['to' => 'a@b.test'], 'id' => '1']));
     }
+
+    #[DataProvider('falsyFieldProvider')]
+    public function testChannelsInBodyCountsEveryNonNullFieldHoweverEmpty(array $data, array $expected): void
+    {
+        $this->assertSame($expected, Delivery::channelsInBody($data));
+    }
+
+    public static function falsyFieldProvider(): array
+    {
+        return [
+            'empty list' => [['email' => ['bcc' => []]], ['email']],
+            'empty string' => [['ftp' => ['password' => '']], ['ftp']],
+            'false' => [['ftp' => ['ssl' => false]], ['ftp']],
+            'zero' => [['ftp' => ['port' => 0]], ['ftp']],
+            'string zero' => [['email' => ['to' => '0']], ['email']],
+            'non-object false' => [['email' => false], ['email']],
+            'non-object zero' => [['zapier' => 0], ['zapier']],
+            'non-object empty string' => [['zapier' => ''], ['zapier']],
+            'null field next to empty list' => [['email' => ['to' => null, 'cc' => []]], ['email']],
+        ];
+    }
+
+    #[DataProvider('nonObjectProvider')]
+    public function testNonObjectChannelIsAnError(mixed $value): void
+    {
+        $this->assertSame(['email' => ['The email field must be an object.']], Delivery::nonObjectChannelErrors(['email' => $value]));
+    }
+
+    public static function nonObjectProvider(): array
+    {
+        return [
+            'false' => [false],
+            'true' => [true],
+            'zero' => [0],
+            'one' => [1],
+            'float' => [1.5],
+            'empty string' => [''],
+            'string' => ['x'],
+            'list' => [['a@b.test']],
+            'list of objects' => [[['to' => 'a@b.test']]],
+        ];
+    }
+
+    public function testObjectNullAndEmptyChannelsAreNotErrors(): void
+    {
+        $this->assertSame([], Delivery::nonObjectChannelErrors([
+            's3' => null,
+            'ftp' => [],
+            'webhook' => ['url' => null],
+            'email' => ['to' => 'a@b.test'],
+            // Not a delivery channel.
+            'items' => [['title' => 'x']],
+        ]));
+    }
+
+    public function testNullChannelUsesEnvDefaults(): void
+    {
+        $this->envAllChannels();
+
+        $this->assertSame(['zap_url' => 'https://hooks.zapier.com/hooks/catch/1/2', 'filename' => 'env.pdf'], Delivery::withDefaults(['zapier' => null])['zapier']);
+    }
+
+    #[DataProvider('emptyNonDestinationProvider')]
+    public function testEmptyNonDestinationFieldDoesNotEraseEnvValue(string $channel, array $body, string $key, mixed $envValue): void
+    {
+        $this->envAllChannels();
+
+        $this->assertSame($envValue, Delivery::withDefaults([$channel => $body])[$channel][$key]);
+    }
+
+    public static function emptyNonDestinationProvider(): array
+    {
+        return [
+            'webhook headers empty object' => ['webhook', ['headers' => []], 'headers', ['x-token' => 'env-token']],
+            'ftp password empty string' => ['ftp', ['password' => ''], 'password', 'env-pass'],
+            'ftp password empty array' => ['ftp', ['password' => []], 'password', 'env-pass'],
+            'ftp username empty string' => ['ftp', ['username' => ''], 'username', 'env-user'],
+            'zapier filename empty string' => ['zapier', ['filename' => ''], 'filename', 'env.pdf'],
+            'email template null' => ['email', ['template' => null], 'template', 'default'],
+            'email template empty string' => ['email', ['template' => ''], 'template', 'default'],
+            'email bcc kept next to empty template' => ['email', ['template' => ''], 'bcc', ['bcc@instance.test']],
+        ];
+    }
+
+    #[DataProvider('suppressedEnvProvider')]
+    public function testBodyThatDropsAnEnvDestinationWithoutReplacingItIsAnError(array $body, array $expectedKeys): void
+    {
+        $this->envAllChannels();
+
+        $this->assertSame($expectedKeys, array_keys(Delivery::envDeliveryErrors($body, Delivery::withDefaults($body))));
+    }
+
+    public static function suppressedEnvProvider(): array
+    {
+        return [
+            'email bcc empty' => [['email' => ['bcc' => []]], ['email.to']],
+            'email cc empty' => [['email' => ['cc' => []]], ['email.to']],
+            'email bcc only' => [['email' => ['bcc' => ['mine@customer.test']]], ['email.to']],
+            'email to empty string' => [['email' => ['to' => '']], ['email.to']],
+            'ftp path only' => [['ftp' => ['path' => '/mine']], ['ftp.host']],
+            'ftp host empty string' => [['ftp' => ['host' => '']], ['ftp.host']],
+            'webhook url empty array' => [['webhook' => ['url' => []]], ['webhook.url']],
+            'zapier url empty string' => [['zapier' => ['zap_url' => '']], ['zapier.zap_url']],
+            'non-object channels' => [['ftp' => false, 'email' => 0], ['ftp.host', 'email.to']],
+            'ftp ssl turned off' => [['ftp' => ['ssl' => false]], ['ftp.ssl']],
+        ];
+    }
+
+    #[DataProvider('keptEnvProvider')]
+    public function testBodyThatKeepsOrReplacesEnvDestinationsIsNotAnError(array $body): void
+    {
+        $this->envAllChannels();
+
+        $this->assertSame([], Delivery::envDeliveryErrors($body, Delivery::withDefaults($body)));
+    }
+
+    public static function keptEnvProvider(): array
+    {
+        return [
+            'no delivery' => [[]],
+            'null channels' => [['ftp' => null, 'email' => null]],
+            'empty channels' => [['ftp' => [], 'email' => []]],
+            'null destination fields' => [['email' => ['to' => null, 'bcc' => null]]],
+            'non-destination override' => [['ftp' => ['password' => 'mine'], 'webhook' => ['headers' => ['x-mine' => '1']]]],
+            'complete email replacement' => [['email' => ['to' => 'john@customer.test', 'bcc' => []]]],
+            'complete ftp replacement with ssl off' => [['ftp' => ['host' => 'ftp.customer.test', 'ssl' => false, 'username' => 'u', 'password' => 'p', 'path' => '/']]],
+            'ftp ssl on' => [['ftp' => ['ssl' => true]]],
+            'ftp ssl null' => [['ftp' => ['ssl' => null]]],
+        ];
+    }
+
+    public function testBodyFtpSslFalseIsNotAnErrorWhenEnvDoesNotUseTls(): void
+    {
+        $this->envAllChannels();
+        config(['delivery.ftp.ssl' => 'false']);
+        $body = ['ftp' => ['ssl' => false]];
+
+        $this->assertSame([], Delivery::envDeliveryErrors($body, Delivery::withDefaults($body)));
+    }
+
+    public function testIncompleteBodyDestinationIsNotAnErrorWithoutEnvDestination(): void
+    {
+        config(['delivery' => ['ftp' => [], 'webhook' => [], 'zapier' => [], 'email' => ['bcc' => 'archive@instance.test']]]);
+        $body = ['email' => ['bcc' => []], 'ftp' => ['path' => '/mine']];
+
+        // Without DELIVERY_EMAIL_TO the env BCC alone never delivered anything.
+        $this->assertSame([], Delivery::envDeliveryErrors($body, Delivery::withDefaults($body)));
+    }
 }

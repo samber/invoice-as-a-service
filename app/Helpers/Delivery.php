@@ -24,6 +24,9 @@ class Delivery
         'email' => ['to', 'cc', 'bcc'],
     ];
 
+    // The field whose presence makes a channel run (InvoiceController::generate checks the same fields).
+    const KEY_FIELDS = ['ftp' => 'host', 'webhook' => 'url', 'zapier' => 'zap_url', 'email' => 'to'];
+
     public static function perRequestEnabled(): bool
     {
         return (bool) config('delivery.per_request_enabled');
@@ -31,27 +34,81 @@ class Delivery
 
     /**
      * Names of the delivery channels the request body carries a value for.
-     * A channel holding only null/empty values (`{"s3": {"presigned_url": null}}`) is not carried.
+     * Only null means absent: a channel holding a non-null field counts however empty or falsy the field
+     * is (`{"email": {"bcc": []}}` would replace the env recipients). An empty channel object and a channel
+     * holding only null fields (`{"s3": {"presigned_url": null}}`) are not carried.
      */
     public static function channelsInBody(array $data): array
     {
         return array_values(array_filter(self::CHANNELS, function ($channel) use ($data) {
-            if (!isset($data[$channel])) {
+            $value = $data[$channel] ?? null;
+            if ($value === null) {
                 return false;
             }
-            $value = $data[$channel];
 
-            return is_array($value) ? array_filter($value, fn ($v) => $v !== null && $v !== '' && $v !== []) !== [] : (bool) $value;
+            return !is_array($value) || array_filter($value, fn ($v) => $v !== null) !== [];
         }));
+    }
+
+    /**
+     * Errors keyed by channel for the channels whose body value is neither an object nor null.
+     * JSON `{}` and `[]` both decode to an empty array: they count as an empty object.
+     */
+    public static function nonObjectChannelErrors(array $data): array
+    {
+        $errors = [];
+        foreach (self::CHANNELS as $channel) {
+            $value = $data[$channel] ?? null;
+            if ($value !== null && (!is_array($value) || ($value !== [] && array_is_list($value)))) {
+                $errors[$channel] = ["The {$channel} field must be an object."];
+            }
+        }
+
+        return $errors;
+    }
+
+    /**
+     * Errors for a request body that would leave an env-configured destination undelivered.
+     * A body that sets a destination field replaces the env channel (see withDefaults), so the merged
+     * channel must hold its own key field; otherwise neither the env nor the body destination runs.
+     * The body also cannot turn off TLS on the env FTP server, which would send the env login in clear.
+     *
+     * @param array $data   the request body
+     * @param array $merged withDefaults($data)
+     */
+    public static function envDeliveryErrors(array $data, array $merged): array
+    {
+        $errors = [];
+        foreach (self::KEY_FIELDS as $channel => $key) {
+            if (self::isEmpty(self::envDefaults($channel)[$key] ?? null)) {
+                continue;
+            }
+            $value = is_array($merged[$channel] ?? null) ? ($merged[$channel][$key] ?? null) : null;
+            if (self::isEmpty($value)) {
+                $errors["{$channel}.{$key}"] = ["The {$channel}.{$key} field is required: the request body sets other {$channel} destination fields, which replace the instance {$channel} destination."];
+            }
+        }
+
+        $ftp = is_array($data['ftp'] ?? null) ? $data['ftp'] : [];
+        $bodySetsFtpDestination = array_intersect_key(array_filter($ftp, fn ($v) => $v !== null), array_flip(self::DESTINATION_KEYS['ftp'])) !== [];
+        if (!$bodySetsFtpDestination && ($ftp['ssl'] ?? null) === false && (self::envDefaults('ftp')['ssl'] ?? false) === true) {
+            $errors['ftp.ssl'] = ['The ftp.ssl field cannot turn off TLS for the instance FTP server.'];
+        }
+
+        return $errors;
     }
 
     /**
      * Returns $data with, for each channel, the env defaults completed by the body fields.
      * A body field wins as a whole: lists and header maps are replaced, never appended.
-     * Null body values are absent fields; false, 0 and '' are real values.
+     * Null body values are absent fields. Empty values ('', [], {}) of fields that are not
+     * DESTINATION_KEYS are absent too, so they never erase an env value (env webhook headers...).
+     * false and 0 are real values, and so are empty destination fields.
      * A body that sets a DESTINATION_KEYS field gets no env defaults for that channel, so it
      * must be complete on its own: missing required fields fail validation, and a channel
-     * without its key field (`ftp.host`, `email.to`...) does not run.
+     * without its key field (`ftp.host`, `email.to`...) does not run (envDeliveryErrors rejects
+     * that body when the env configures the channel).
+     * Non-object channel values are left as they are: nonObjectChannelErrors reports them.
      */
     public static function withDefaults(array $data): array
     {
@@ -61,7 +118,12 @@ class Delivery
                 continue;
             }
 
-            $body = array_filter($body, fn ($v) => $v !== null);
+            $destinationKeys = self::DESTINATION_KEYS[$channel] ?? [];
+            $body = array_filter(
+                $body,
+                fn ($v, $k) => $v !== null && (in_array($k, $destinationKeys, true) || !self::isEmpty($v)),
+                ARRAY_FILTER_USE_BOTH,
+            );
             // Computed even when unused, so malformed env values fail every request.
             $defaults = self::envDefaults($channel);
             $setsDestination = array_intersect_key($body, array_flip(self::DESTINATION_KEYS[$channel] ?? [])) !== [];
@@ -73,6 +135,11 @@ class Delivery
         }
 
         return $data;
+    }
+
+    private static function isEmpty(mixed $value): bool
+    {
+        return $value === null || $value === '' || $value === [];
     }
 
     private static function envDefaults(string $channel): array
