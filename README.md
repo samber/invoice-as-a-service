@@ -87,6 +87,33 @@ The PDF is **always returned in the HTTP response**. Add an object to the payloa
 - an **email**, with the PDF attached, through your SMTP server (`email`)
 - **Zapier**, through a "Catch hook" trigger, to reach Drive, Dropbox and others (`zapier`)
 
+## Deploy safely
+
+The service makes network requests to addresses **the caller chooses**: the destinations in the request body (`s3.presigned_url`, `ftp.host` and `ftp.port`, `webhook.url`, `zapier.zap_url`, `email`) and the remote logo (`company.logo_url`, `company.logo`). Anyone who can call the API can use your instance to reach hosts it can reach from where it runs (internal network, cloud metadata endpoint, other services on the same host), and sometimes read an error that shows what answered.
+
+**Install it in a dedicated sub-network, sandbox or DMZ:**
+
+- no route to your internal services
+- an egress firewall that allows only the destinations you need (S3 endpoint, FTP host, webhook host, SMTP server)
+- the cloud metadata address blocked
+- no cloud credentials attached to the machine or container, and no secrets other than the ones the service needs
+- kept apart from the systems that hold customer data
+
+**Other levers:**
+
+- `DELIVERY_PER_REQUEST_ENABLED=false` rejects any request that carries `s3`, `ftp`, `webhook`, `zapier` or `email` (HTTP 422). Only the destinations you set with `DELIVERY_*` run. It does **not** cover the remote logo: `company.logo_url` is still fetched. See [instance-wide delivery settings](docs/API.md#instance-wide-delivery-settings).
+- `API_TOKEN` limits who can call the API: see [Authentication](#authentication).
+- Requests are limited to 120 per minute per client, and the other [limits](docs/API.md#limits) apply. Behind a reverse proxy, set `TRUSTED_PROXIES` so the limit sees the real client address.
+
+**What is checked today for URLs in the request body:**
+
+- `s3.presigned_url`: the host must resolve only to public addresses, the connection is pinned to the checked addresses, and redirects are not followed.
+- `company.logo_url`: must be an `http(s)` URL whose host resolves only to public addresses at validation time. The fetch itself is not pinned to those addresses.
+- `webhook.url`: must be `https` and its host must resolve. Private addresses are **not** refused. `zapier.zap_url` must start with `https://hooks.zapier.com/hooks/catch/`.
+- `ftp.host` and `ftp.port`: **no restriction.**
+
+The hosted version accepts the same input. Do not send it secrets and do not use it as a trusted internal service. **Self-host when that matters**, as said in [Quick start](#quick-start).
+
 ## What it is not
 
 It renders one invoice per request from the data you send. It **stores no invoices**, keeps no customers or invoice numbers, and computes no payments. Use an accounting tool for those.
