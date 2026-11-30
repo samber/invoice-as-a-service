@@ -171,8 +171,11 @@ class LogRedactionTest extends TestCase
             (new \GuzzleHttp\Client())->request('PUT', $url, ['body' => '%PDF-1.4']);
             $this->fail('A connection error was expected');
         } catch (\GuzzleHttp\Exception\ConnectException $e) {
-            $this->assertStringContainsString('5d672d79c15b13162d9279b0855cfba6', $e->getMessage(), 'the raw exception does carry the secret');
-            app(ExceptionHandler::class)->report($e);
+            // Guzzle 8 redacts the query string from its own messages. The framework handler must still
+            // redact an exception that carries the secret (another client, an older Guzzle, a custom message).
+            $carrier = new \GuzzleHttp\Exception\ConnectException($e->getMessage() . ' for ' . $url, $e->getRequest(), $e);
+            $this->assertStringContainsString('5d672d79c15b13162d9279b0855cfba6', $carrier->getMessage(), 'the raw exception does carry the secret');
+            app(ExceptionHandler::class)->report($carrier);
         }
 
         $log = $this->logContents();
