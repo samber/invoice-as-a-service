@@ -29,7 +29,6 @@ class LogoUrlValidationTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        config(['cache.default' => 'array']);
         PublicHttpUrl::resolveUsing(fn (string $host) => self::ZONE[$host] ?? []);
     }
 

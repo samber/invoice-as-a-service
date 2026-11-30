@@ -31,9 +31,6 @@ class InvoiceLimitsTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        // The rate limiter counts in the default cache store, a shared file store otherwise
-        // (config/cache.php reads CACHE_DRIVER, not the CACHE_STORE of phpunit.xml).
-        config(['cache.default' => 'array']);
         // company.logo and company.logo_url must resolve to a public address: keep the lookup offline.
         PublicHttpUrl::resolveUsing(fn (string $host) => ['93.184.216.34']);
     }
