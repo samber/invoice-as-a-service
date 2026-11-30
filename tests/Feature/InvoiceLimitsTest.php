@@ -31,7 +31,7 @@ class InvoiceLimitsTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        // company.logo and company.logo_url must resolve to a public address: keep the lookup offline.
+        // company.logo_url must resolve to a public address: keep the lookup offline.
         PublicHttpUrl::resolveUsing(fn (string $host) => ['93.184.216.34']);
     }
 
@@ -333,7 +333,7 @@ class InvoiceLimitsTest extends TestCase
 
     public static function logoUrlFields(): array
     {
-        return ['logo' => ['logo'], 'logo_url' => ['logo_url']];
+        return ['logo_url' => ['logo_url']];
     }
 
     #[DataProvider('logoUrlFields')]

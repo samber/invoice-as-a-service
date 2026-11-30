@@ -172,6 +172,8 @@ curl "https://invoice-as-a-service.cleverapps.io/api/invoice/generate" \
 | **siret** (deprecated) | string                            |    no    | French company identification number      | "539 138 107 00021"                       |
 | **other**              | array of mixed string and Other() |    no    | Company additional infos                  | [ String, Other(), ... ]                  |
 
+The `logo` field was removed. A request that still sends a non-empty `company.logo` returns HTTP 422 with the error under `company.logo`: send the image with `logo_url` or `logo_b64` instead.
+
 ### customer.other[].* and company.other[].*
 
 `customer.other` and `company.other` fields are arrays of mixed type: simple string or the following object:
@@ -352,7 +354,7 @@ Requests above a limit fail and nothing is generated or delivered.
 | `items[].price` x `items[].quantity` (quantity defaults to 1) | at most 1,000,000,000,000,000 (1e15) per item                                                                              |
 | `customer.other`, `company.other`                             | up to 50 entries; a string entry or an entry `content` of up to 2,000 characters; an entry `title` of up to 255 characters |
 | `company.logo_b64`                                            | up to 2,800,000 characters including the `data:image/...;base64,` prefix; image of at most 2000 x 2000 pixels              |
-| `company.logo`, `company.logo_url`                            | up to 2,048 characters                                                                                                     |
+| `company.logo_url`                                            | up to 2,048 characters                                                                                                     |
 | `s3.presigned_url`, `webhook.url`, `zapier.zap_url`           | up to 4,096 characters                                                                                                     |
 | `webhook.headers`                                             | up to 20 headers; each value is a string of up to 4,096 characters                                                         |
 | `zapier.filename`                                             | up to 255 characters                                                                                                       |

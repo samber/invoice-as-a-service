@@ -35,7 +35,7 @@
             $addressKeys = ['address_line_1', 'address_line_2', 'address_line_3', 'address_line_4'];
             $filled = fn ($party, $key) => array_key_exists($key, $party) && strlen($party[$key]) > 0;
             $logo = null;
-            foreach (['logo', 'logo_url', 'logo_b64'] as $key) {
+            foreach (['logo_url', 'logo_b64'] as $key) {
                 if ($filled($data->company, $key)) {
                     $logo = $data->company[$key];
                     break;

@@ -89,7 +89,7 @@ The PDF is **always returned in the HTTP response**. Add an object to the payloa
 
 ## Deploy safely
 
-The service makes network requests to addresses **the caller chooses**: the destinations in the request body (`s3.presigned_url`, `ftp.host` and `ftp.port`, `webhook.url`, `zapier.zap_url`, `email`) and the remote logo (`company.logo_url`, `company.logo`). Anyone who can call the API can use your instance to reach hosts it can reach from where it runs (internal network, cloud metadata endpoint, other services on the same host), and sometimes read an error that shows what answered.
+The service makes network requests to addresses **the caller chooses**: the destinations in the request body (`s3.presigned_url`, `ftp.host` and `ftp.port`, `webhook.url`, `zapier.zap_url`, `email`) and the remote logo (`company.logo_url`). Anyone who can call the API can use your instance to reach hosts it can reach from where it runs (internal network, cloud metadata endpoint, other services on the same host), and sometimes read an error that shows what answered.
 
 **Install it in a dedicated sub-network, sandbox or DMZ:**
 
