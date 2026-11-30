@@ -26,7 +26,7 @@ return [
     |
     */
 
-    'env' => getenv('ENV') ? getenv('ENV') : 'production',
+    'env' => env('ENV') ?: 'production',
 
     /*
     |--------------------------------------------------------------------------
@@ -104,7 +104,7 @@ return [
     |
     */
 
-    'key' => getenv('APP_KEY') ? getenv('APP_KEY') : '',
+    'key' => env('APP_KEY') ?: '',
 
     'cipher' => 'AES-256-CBC',
 
