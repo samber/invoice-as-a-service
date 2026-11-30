@@ -22,7 +22,8 @@ return [
     |
     */
 
-    'default' => getenv('APP_LOG') ? getenv('APP_LOG') : 'errorlog',
+    // An empty APP_LOG (as left in a copied .env) falls back too: an empty channel name breaks every log call.
+    'default' => env('APP_LOG') ?: 'errorlog',
 
     /*
     |--------------------------------------------------------------------------
