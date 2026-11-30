@@ -31,6 +31,11 @@ while ($conn = stream_socket_accept($server, -1)) {
         [$cmd, $arg] = array_pad(explode(' ', $line, 2), 2, '');
         $cmd = strtoupper($cmd);
 
+        // Optional transcript of every command line received, for tests that assert what the client sent.
+        if (($commandLog = getenv('COMMAND_LOG')) !== false) {
+            file_put_contents($commandLog, $line . "\n", FILE_APPEND);
+        }
+
         switch ($cmd) {
             case 'USER':
                 $user = $arg;
