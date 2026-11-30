@@ -12,9 +12,6 @@ class PDF
     // Identifies this service as the tool that generated the document, in the PDF info dictionary.
     private const GENERATOR = 'invoice-as-a-service';
 
-    // Seconds Dompdf waits on a remote logo (company.logo_url) before giving up.
-    public const REMOTE_FETCH_TIMEOUT_SECONDS = 10;
-
     // Rendering the maximum 500 items measured about 200 MB, above the default 128M memory_limit.
     public const RENDER_MEMORY_BYTES = 256 * 1024 * 1024;
     public const RENDER_MEMORY_LIMIT = '256M';
@@ -79,22 +76,7 @@ class PDF
 
         self::raiseRenderLimits();
 
-        $options = new Options();
-        $options->set('isRemoteEnabled', true);
-        $options->setChroot(array_map('public_path', self::LOCAL_ASSET_DIRECTORIES));
-        $pdf = new Dompdf($options);
-
-        $context = stream_context_create([
-            'ssl' => [
-                'verify_peer'      => false,
-                'verify_peer_name' => false,
-                'allow_self_signed'=> true,
-            ],
-            'http' => [
-                'timeout' => self::REMOTE_FETCH_TIMEOUT_SECONDS,
-            ],
-        ]);
-        $pdf->setHttpContext($context);
+        $pdf = new Dompdf(self::dompdfOptions());
         $pdf->loadHtml(View::make('invoices.'.$template, ['data' => $this]));
         $pdf->render();
         $this->addMetadata($pdf);
@@ -104,6 +86,19 @@ class PDF
         $output = $pdf->output();
 
         return $signer === null ? $output : $signer->sign($output);
+    }
+
+    /**
+     * Remote access stays off: Dompdf fetches no URL. A logo reaches the template as a data: URI
+     * (RemoteLogo downloads and checks company.logo_url first).
+     */
+    public static function dompdfOptions(): Options
+    {
+        $options = new Options();
+        $options->setIsRemoteEnabled(false);
+        $options->setChroot(array_map('public_path', self::LOCAL_ASSET_DIRECTORIES));
+
+        return $options;
     }
 
     /**

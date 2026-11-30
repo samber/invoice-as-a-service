@@ -108,7 +108,7 @@ The service makes network requests to addresses **the caller chooses**: the dest
 **What is checked today for URLs in the request body:**
 
 - `s3.presigned_url`: the host must resolve only to public addresses, the connection is pinned to the checked addresses, and redirects are not followed.
-- `company.logo_url`: must be an `http(s)` URL whose host resolves only to public addresses at validation time. The fetch itself is not pinned to those addresses.
+- `company.logo_url`: must be an `http(s)` URL whose host resolves only to public addresses. The service downloads it itself, pinned to the checked addresses, without following redirects, and keeps it only when the bytes are a PNG, JPEG, GIF or BMP image within the [limits](docs/API.md#logo). The PDF renderer never fetches a URL.
 - `webhook.url`: must be `https` and its host must resolve. Private addresses are **not** refused. `zapier.zap_url` must start with `https://hooks.zapier.com/hooks/catch/`.
 - `ftp.host` and `ftp.port`: **no restriction.**
 

@@ -14,6 +14,8 @@ use App\Helpers\Email;
 use App\Helpers\FileName;
 use App\Helpers\Delivery;
 use App\Helpers\NumberFormat;
+use App\Helpers\LogoNotFetched;
+use App\Helpers\RemoteLogo;
 use App\Rules\HttpsUrl;
 use App\Rules\NumberFormatExample;
 use App\Rules\OtherField;
@@ -177,6 +179,18 @@ class InvoiceController extends Controller
 
         if ($lineErrors = $this->lineAmountErrors($data['items']))
             return response()->json($lineErrors, 422);
+
+        // Dompdf may not fetch anything itself: the logo reaches it as a checked data: URI. logo_url
+        // wins over logo_b64 when both are sent (the template draws the first one set).
+        if (isset($data['company']['logo_url'])) {
+            try {
+                $data['company']['logo_url'] = app(RemoteLogo::class)->fetchAsDataUri($data['company']['logo_url']);
+            } catch (LogoNotFetched $e) {
+                Log::warning('company.logo_url refused: ' . $e->reason);
+
+                return response()->json(['company.logo_url' => [RemoteLogo::errorMessage()]], 422);
+            }
+        }
 
         $date = date("d M Y", $data['date']);
         $due_date = date("d M Y", $data['due_date']);

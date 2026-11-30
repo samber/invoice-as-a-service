@@ -34,6 +34,7 @@
             // Renders the non-empty address lines of a party, one per row.
             $addressKeys = ['address_line_1', 'address_line_2', 'address_line_3', 'address_line_4'];
             $filled = fn ($party, $key) => array_key_exists($key, $party) && strlen($party[$key]) > 0;
+            // Both values are data: URIs by now: the controller downloads and checks logo_url.
             $logo = null;
             foreach (['logo_url', 'logo_b64'] as $key) {
                 if ($filled($data->company, $key)) {

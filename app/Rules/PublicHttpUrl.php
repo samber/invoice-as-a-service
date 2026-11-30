@@ -4,7 +4,7 @@ namespace App\Rules;
 
 use Illuminate\Contracts\Validation\Rule;
 
-// Guards against SSRF: dompdf fetches company.logo_url server-side (isRemoteEnabled),
+// Guards against SSRF: the service downloads company.logo_url itself (RemoteLogo),
 // so the URL must be a public http(s) resource, never an internal/reserved address or
 // a non-http scheme (file://, php://, gopher://...).
 class PublicHttpUrl implements Rule

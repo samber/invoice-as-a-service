@@ -172,6 +172,22 @@ curl "https://invoice-as-a-service.cleverapps.io/api/invoice/generate" \
 | **siret** (deprecated) | string                            |    no    | French company identification number      | "539 138 107 00021"                       |
 | **other**              | array of mixed string and Other() |    no    | Company additional infos                  | [ String, Other(), ... ]                  |
 
+### Logo
+
+Send the logo either as a URL (`logo_url`) or inline (`logo_b64`). When both are set, `logo_url` is used and `logo_b64` is only validated.
+
+`logo_url` is downloaded by the server before the PDF is rendered, then embedded in the PDF. The PDF renderer itself never fetches a URL.
+
+- The URL must be `http` or `https` and its host must resolve only to public addresses, at validation and again at download time. The connection goes only to the addresses that passed the check.
+- Redirects are not followed: the server must answer the URL itself with HTTP 200.
+- `https` certificates are verified.
+- The download is abandoned after 10 seconds in total, and after 2,000,000 bytes, whatever `Content-Length` says.
+- The bytes must be a PNG, JPEG, GIF or BMP image of at most 2000 x 2000 pixels that decodes completely. The type is read from the bytes: the `Content-Type` header and the file extension are ignored. SVG is not supported, nor is any other format.
+
+Any failure (host not public or not resolvable, redirect, timeout, connection error, 4xx or 5xx answer, body too large, not an allowed image) returns HTTP 422 with one generic message under `company.logo_url`. The message names no host or address and repeats nothing the remote server sent. No PDF is generated, even when `logo_b64` is also set.
+
+`logo_b64` follows the same image rules (PNG, JPEG, GIF or BMP bytes, at most 2000 x 2000 pixels) behind a `data:image/png;base64,` (or `jpg`, `jpeg`, `gif`, `bmp`) prefix.
+
 The `logo` field was removed. A request that still sends a non-empty `company.logo` returns HTTP 422 with the error under `company.logo`: send the image with `logo_url` or `logo_b64` instead.
 
 ### customer.other[].* and company.other[].*
@@ -364,12 +380,13 @@ Requests above a limit fail and nothing is generated or delivered.
 - `customer.other` and `company.other` must be arrays. Each entry is a string or an object `{title, content}` where both are strings. Other types return 422.
 - `webhook.headers` must be an object of strings. It can be left out.
 - `company.logo_b64` must be valid base64 (invalid characters are rejected) and a readable image. Larger or unreadable images return 422.
+- `company.logo_url` is downloaded up to 2,000,000 bytes; see [Logo](#logo) for every check.
 - `decimals: 0` is kept: amounts are rounded to whole units.
-- The FTP connection and each FTP command time out after 60 seconds. A remote logo (`company.logo_url`) server that sends nothing for 10 seconds is abandoned.
+- The FTP connection and each FTP command time out after 60 seconds. Downloading a remote logo (`company.logo_url`) is abandoned after 10 seconds in total.
 
 ## Notes
 
-`company.logo_url` must be reachable from the server running `invoice-as-a-service`. Use `company.logo_b64` to send the image inline.
+`company.logo_url` must be reachable from the server running `invoice-as-a-service`, without redirect (see [Logo](#logo)). Use `company.logo_b64` to send the image inline.
 
 ### File names
 

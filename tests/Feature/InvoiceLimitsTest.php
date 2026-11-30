@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Helpers\PDF;
+use App\Helpers\RemoteLogo;
 use App\Helpers\Storage;
 use App\Rules\PublicHttpUrl;
 use Illuminate\Testing\TestResponse;
@@ -561,7 +562,7 @@ class InvoiceLimitsTest extends TestCase
 
     public function testRemoteFetchTimeoutIsTenSeconds(): void
     {
-        $this->assertSame(10, PDF::REMOTE_FETCH_TIMEOUT_SECONDS);
+        $this->assertSame(10, RemoteLogo::TIMEOUT_SECONDS);
     }
 
     public static function memoryLimits(): array
