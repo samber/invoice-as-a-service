@@ -19,6 +19,10 @@ class Storage
     // Applies to the connection and to each FTP command: a black-holed host holds the request this long.
     public const FTP_TIMEOUT_SECONDS = 60;
 
+    // Status codes of the 3xx class (RFC 9110 section 15.4).
+    private const HTTP_REDIRECT_MIN = 300;
+    private const HTTP_REDIRECT_MAX = 399;
+
     private $doc;
 
     public function __construct($doc)
@@ -249,6 +253,8 @@ class Storage
                   ],
               ],
               'timeout' => 30,
+              // A hook URL that answers with a redirect is not followed: the target is chosen by the remote host.
+              'allow_redirects' => false,
             ]);
         } catch (GuzzleHttp\Exception\ResponseException $err) {
             $message = \GuzzleHttp\Psr7\Message::toString($err->getResponse());
@@ -266,6 +272,19 @@ class Storage
                 'uploaded' => false,
                 'reason' => NULL,
                 'message' => NULL,
+            ];
+        }
+
+        // Redirects are not followed, so a 3xx is the final answer and the delivery did not happen.
+        // Only the status line is reported: the Location header and the body stay out of the result.
+        $status = $res->getStatusCode();
+        if ($status >= self::HTTP_REDIRECT_MIN && $status <= self::HTTP_REDIRECT_MAX) {
+            $reason = Response::$statusTexts[$status] ?? 'Unknown Status';
+
+            return [
+                'uploaded' => false,
+                'reason' => $reason,
+                'message' => "HTTP {$status} {$reason}",
             ];
         }
 
