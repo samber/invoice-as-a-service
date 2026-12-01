@@ -3,7 +3,7 @@
 [![tests](https://github.com/samber/invoice-as-a-service/actions/workflows/tests.yaml/badge.svg)](https://github.com/samber/invoice-as-a-service/actions/workflows/tests.yaml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Create **professional PDF invoices** from a simple web request. Use **your own template**, **sign every PDF** with your own certificate, and **send it to remote storage** (S3, FTP, Zapier, email, webhook).
+Create **professional PDF invoices** from a simple web request. Use **your own template**, **sign every PDF** with your own certificate (CA chain and RFC 3161 timestamp supported), and **send it to remote storage** (S3, FTP, Zapier, email, webhook).
 
 Run it **on your own server**, or use the **hosted version**.
 
@@ -62,7 +62,7 @@ php artisan serve
 
 Then run the same request against `http://localhost:8000/api/invoice/generate`.
 
-Optional features read their settings from environment variables. Copy `.env.dist` to `.env` and set the `MAIL_*` variables to enable email. See [PDF signature](docs/API.md#pdf-signature) for signing.
+Optional features read their settings from environment variables. Copy `.env.dist` to `.env` and set the `MAIL_*` variables to enable email. Set `PDF_SIGN_CERT` and `PDF_SIGN_KEY` to sign every PDF. Add `PDF_SIGN_CHAIN` (your CA's intermediate certificates) so readers can validate it, and `PDF_SIGN_TIMESTAMP_URL` (an RFC 3161 authority) so it stays valid after the certificate expires. See [PDF signature](docs/API.md#pdf-signature).
 
 ### Authentication
 
