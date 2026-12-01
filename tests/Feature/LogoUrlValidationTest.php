@@ -8,7 +8,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
- * company.logo and company.logo_url are fetched server-side by Dompdf, so the API must refuse
+ * company.logo_url is fetched server-side, so the API must refuse
  * any URL that does not point to a public http(s) resource (SSRF).
  *
  * Every request carries a deliberately invalid `lang`: it always stops at validation, so an
@@ -40,7 +40,7 @@ class LogoUrlValidationTest extends TestCase
 
     public static function logoFields(): array
     {
-        return ['logo' => ['logo'], 'logo_url' => ['logo_url']];
+        return ['logo_url' => ['logo_url']];
     }
 
     public static function publicUrls(): array

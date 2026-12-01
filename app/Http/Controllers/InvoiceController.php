@@ -14,6 +14,8 @@ use App\Helpers\Email;
 use App\Helpers\FileName;
 use App\Helpers\Delivery;
 use App\Helpers\NumberFormat;
+use App\Helpers\LogoNotFetched;
+use App\Helpers\RemoteLogo;
 use App\Rules\HttpsUrl;
 use App\Rules\NumberFormatExample;
 use App\Rules\OtherField;
@@ -127,8 +129,9 @@ class InvoiceController extends Controller
             'company.address_line_4' => 'nullable|string|min:1|max:255',
             'company.phone' => 'nullable|string|min:3|max:255',
             'company.email' => 'nullable|email|min:3|max:255',
+            // Removed field: refused rather than ignored, so the caller does not get an invoice without its logo.
+            'company.logo' => 'prohibited',
             // bail: the size check must stop the request before the rule resolves the host.
-            'company.logo' => ['bail', 'nullable', 'string', 'max:2048', new PublicHttpUrl],    // @Deprecated
             'company.logo_url' => ['bail', 'nullable', 'string', 'max:2048', new PublicHttpUrl],
             // bail: the size check must stop the request before the rule decodes the image.
             'company.logo_b64' => ['bail', 'nullable', 'string', 'max:2800000', new Base64Image(['png', 'jpg', 'jpeg', 'gif', 'bmp'])],
@@ -168,6 +171,7 @@ class InvoiceController extends Controller
             'zapier.filename' => 'nullable|string|max:255',
         ], [
             'webhook.url.url' => 'The webhook.url field must be a valid https URL.',
+            'company.logo.prohibited' => 'The company.logo field has been removed: use company.logo_url or company.logo_b64 instead.',
         ]);
 
         if ($validator->fails())
@@ -175,6 +179,18 @@ class InvoiceController extends Controller
 
         if ($lineErrors = $this->lineAmountErrors($data['items']))
             return response()->json($lineErrors, 422);
+
+        // Dompdf may not fetch anything itself: the logo reaches it as a checked data: URI. logo_url
+        // wins over logo_b64 when both are sent (the template draws the first one set).
+        if (isset($data['company']['logo_url'])) {
+            try {
+                $data['company']['logo_url'] = app(RemoteLogo::class)->fetchAsDataUri($data['company']['logo_url']);
+            } catch (LogoNotFetched $e) {
+                Log::warning('company.logo_url refused: ' . $e->reason);
+
+                return response()->json(['company.logo_url' => [RemoteLogo::errorMessage()]], 422);
+            }
+        }
 
         $date = date("d M Y", $data['date']);
         $due_date = date("d M Y", $data['due_date']);
